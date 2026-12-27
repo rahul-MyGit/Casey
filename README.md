@@ -13,11 +13,11 @@ bun run infra:up
 bun run dev
 ```
 
-Open [Studio](http://127.0.0.1:4100) to check connectivity. No GitHub or AI credentials are required for this phase. The example password is for local development only.
+Open [Studio](http://127.0.0.1:3000) to check connectivity. No GitHub or AI credentials are required for this phase. The example password is for local development only.
 
 | App     | Local port | Role                        |
 | ------- | ---------- | --------------------------- |
-| Studio  | 4100       | Next.js service status page |
+| Studio  | 3000       | Next.js service status page |
 | Gateway | 4101       | Dashboard API process       |
 | Intake  | 4102       | Webhook receiver process    |
 | Runner  | 4103       | Background worker process   |
