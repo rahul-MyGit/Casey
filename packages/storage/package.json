@@ -19,6 +19,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit false --declaration --emitDeclarationOnly --outDir dist",
-    "generate": "prisma contract emit"
+    "generate": "prisma contract emit",
+    "migrate": "bun --env-file=../../.env run prisma db migrate --no-advance-ref"
   }
 }

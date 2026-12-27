@@ -1,0 +1,157 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { z } from "zod";
+import { ApiError, api } from "./api";
+import { SignIn } from "./sign-in";
+
+const session = z.object({
+    configured: z.boolean(),
+    user: z.object({ login: z.string() }).nullable(),
+    installUrl: z.url().nullable(),
+});
+const repository = z.object({ id: z.string(), fullName: z.string(), private: z.boolean() });
+type Repo = z.infer<typeof repository>;
+
+function errorMessage(error: unknown) {
+    if (error instanceof ApiError && error.status === 403)
+        return "Access denied. Ask the installation owner for repository access, then refresh.";
+    if (error instanceof ApiError && error.status === 401)
+        return "Your session expired. Sign in again.";
+    return "Could not reach Casey or GitHub. Check the service status and try again.";
+}
+
+export function Workspace({ loginFailed }: { loginFailed: boolean }) {
+    const [account, setAccount] = useState<z.infer<typeof session>>();
+    const [repos, setRepos] = useState<Repo[]>([]);
+    const [selectedId, setSelectedId] = useState("");
+    const [error, setError] = useState("");
+    const [pending, setPending] = useState(true);
+    const selected = repos.find((repo) => repo.id === selectedId);
+
+    const refresh = useCallback(async (signal?: AbortSignal) => {
+        setPending(true);
+        setRepos([]);
+        setSelectedId("");
+        setError("");
+        try {
+            const current = await api("/auth/session", session, { signal });
+            if (signal?.aborted) return;
+            setAccount(current);
+            if (current.user) setRepos(await api("/repositories", repository.array(), { signal }));
+        } catch (error) {
+            if (!signal?.aborted) setError(errorMessage(error));
+        } finally {
+            if (!signal?.aborted) setPending(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        void refresh(controller.signal);
+        return () => controller.abort();
+    }, [refresh]);
+
+    async function selectRepository(id: string) {
+        setPending(true);
+        setSelectedId("");
+        setError("");
+        try {
+            const current = await api(`/repositories/${id}`, repository);
+            setSelectedId(current.id);
+        } catch (error) {
+            setRepos([]);
+            setError(errorMessage(error));
+        } finally {
+            setPending(false);
+        }
+    }
+
+    async function signOut() {
+        setPending(true);
+        try {
+            await api("/auth/logout", z.null(), { method: "POST" });
+            window.location.replace("/");
+        } catch (error) {
+            setError(errorMessage(error));
+            setPending(false);
+        }
+    }
+
+    if (!account)
+        return (
+            <section>
+                {error ? (
+                    <>
+                        <p role="alert">{error}</p>
+                        <button type="button" onClick={() => refresh()} disabled={pending}>
+                            Retry
+                        </button>
+                    </>
+                ) : (
+                    <p role="status">Checking your session…</p>
+                )}
+            </section>
+        );
+    if (!account.user) return <SignIn configured={account.configured} failed={loginFailed} />;
+
+    return (
+        <section aria-busy={pending}>
+            <div className="tools">
+                <small>@{account.user.login}</small>
+                <button type="button" disabled={pending} onClick={signOut}>
+                    Sign out
+                </button>
+            </div>
+            <h1>{selected ? "Repository selected" : "Repositories"}</h1>
+            {pending && <p role="status">Checking access…</p>}
+            {error && (
+                <p role="alert">
+                    {error} <a href="/api/v1/auth/login">Sign in again</a>
+                </p>
+            )}
+            {selected ? (
+                <div>
+                    <h2>{selected.fullName}</h2>
+                    <p>GitHub access verified. Automatic reviews are not enabled yet.</p>
+                    <button type="button" onClick={() => refresh()}>
+                        Back to repositories
+                    </button>
+                </div>
+            ) : (
+                <>
+                    {!pending && !error && !repos.length && (
+                        <p>
+                            No accessible repositories yet. Install Casey or ask your organization
+                            owner to grant access.
+                        </p>
+                    )}
+                    <ul>
+                        {repos.map((repo) => (
+                            <li key={repo.id}>
+                                <span>
+                                    {repo.fullName} · {repo.private ? "Private" : "Public"}
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={pending}
+                                    onClick={() => selectRepository(repo.id)}
+                                >
+                                    Select →
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                    <div className="tools">
+                        {account.installUrl && (
+                            <a href={account.installUrl}>Install Casey on GitHub ↗</a>
+                        )}
+                        <button type="button" disabled={pending} onClick={() => refresh()}>
+                            Refresh access
+                        </button>
+                    </div>
+                </>
+            )}
+        </section>
+    );
+}

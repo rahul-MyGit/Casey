@@ -1,0 +1,17 @@
+{
+  "name": "@casey/github",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@casey/storage": "workspace:*",
+    "@casey/runtime": "workspace:*",
+    "@octokit/app": "16.1.5",
+    "@octokit/rest": "22.0.1",
+    "zod": "^4.3.6"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit false --declaration --emitDeclarationOnly --outDir dist"
+  }
+}

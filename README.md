@@ -10,19 +10,40 @@ Use Bun 1.3.14, Node.js 22.23.2 and Docker Compose. Run from the repository root
 cp .env.example .env
 bun install --frozen-lockfile
 bun run infra:up
+bun run db:migrate
 bun run dev
 ```
 
-Open [Studio](http://127.0.0.1:3000) to check connectivity. No GitHub or AI credentials are required for this phase. The example password is for local development only.
+Open [Studio](http://localhost:3000) for GitHub setup or [service status](http://localhost:3000/status) to check connectivity. Leaving the GitHub variables empty enables setup mode. The example password is for local development only.
 
-| App     | Local port | Role                        |
-| ------- | ---------- | --------------------------- |
-| Studio  | 3000       | Next.js service status page |
-| Gateway | 4101       | Dashboard API process       |
-| Intake  | 4102       | Webhook receiver process    |
-| Runner  | 4103       | Background worker process   |
+| App     | Local port | Role                                   |
+| ------- | ---------- | -------------------------------------- |
+| Studio  | 3000       | Next.js setup and repository selection |
+| Gateway | 4101       | Dashboard API process                  |
+| Intake  | 4102       | Webhook receiver process               |
+| Runner  | 4103       | Background worker process              |
 
-Each app provides `/health` for liveness and `/ready` for dependency checks. Backends probe PostgreSQL on 54101 and Redis on 54102. Studio checks all three backends. GitHub events and review jobs are planned for later phases.
+Each app provides `/health` for liveness and `/ready` for dependency checks. Backends probe PostgreSQL on 54101 and Redis on 54102. Studio checks all three backends. Intake currently handles installation and repository lifecycle events. PR jobs come later.
+
+## Connect a GitHub App
+
+Use a separate development app and a test repository. Keep the same hostname throughout sign-in so the browser sends the login cookie back to Studio.
+
+1. [Register a GitHub App](https://github.com/settings/apps/new) with homepage and setup URL `http://localhost:3000/`. Set the callback URL to `http://localhost:3000/api/v1/auth/callback`. Leave automatic authorization during installation off. Start login from Studio.
+2. Forward HTTPS webhook deliveries only to `http://127.0.0.1:4102/api/v1/webhooks/github` with a development webhook relay. Enter its HTTPS URL in GitHub, set a random webhook secret, use JSON and keep SSL verification enabled.
+3. Grant read-only repository metadata access and subscribe to **Repository** events. Casey also receives the [installation and installation_repositories events](https://docs.github.com/en/webhooks/webhook-events-and-payloads). No organization-wide member permissions or repository writes are needed here.
+4. Set `STUDIO_ORIGIN=http://localhost:3000` in the root `.env`. Add the app ID, URL slug, client ID, generated client secret, webhook secret and generated PEM private key using the variable names in `.env.example`. Store the key as a single quoted value with literal `\n` between PEM lines. Keep all credentials outside version control.
+5. Restart `bun run dev`, continue with GitHub, and choose **Install Casey on GitHub**. Grant selected repositories, return to Studio and refresh access. For an organization installation, an owner may need to approve the request.
+
+Gateway uses the [GitHub App user authorization flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) with single-use state and PKCE. Redis stores encrypted sessions for up to eight hours. Sign out to revoke the local session. The repository list intersects current user access with active installations. Selecting a repository verifies access again and does not enable automatic reviews.
+
+### Permission rollout
+
+| Stage                       | Additional permissions and events when the feature ships                                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| V1 reviews                  | Read Contents, receive Pull request events and grant Pull requests write for publishing reviews. Enable Checks write only for check runs.                                                        |
+| V2 indexing and diagnostics | Receive Push events on repositories with indexing enabled. Grant Actions read and subscribe to Workflow run for diagnostics. Request Contents write only for installations using approved fixes. |
+| V3 conversation             | Subscribe to Issue comment and Pull request review comment for mentions. Enable the required comment permissions only when chat is enabled.                                                      |
 
 ## Verification
 
@@ -30,8 +51,11 @@ Stop the dev processes before running the production smoke test. Leave Compose r
 
 ```sh
 bun run check
+bun run test:integration
 bun run smoke
 bun run infra:down
 ```
 
 Turborepo runs workspace tasks. Use `bun run lint`, `bun run typecheck`, `bun run test` and `bun run build` individually or `bun run format` to apply Biome fixes. The build generates the Prisma 8 contract from `packages/storage/src/prisma/contract.prisma`. Run `bun run db:generate` to refresh it separately. Compose retains local data in named volumes.
+
+Integration tests use local PostgreSQL and Redis with temporary fixtures and simulated GitHub responses. To verify a live installation, compare two users with different repository grants, remove one grant in GitHub and confirm access disappears on refresh. Suspend and uninstall the test installation and check webhook deliveries in GitHub.

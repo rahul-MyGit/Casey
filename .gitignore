@@ -14,3 +14,4 @@ snapshots/
 *.pem
 *.key
 next-env.d.ts
+!packages/storage/migrations/snapshots/
