@@ -19,5 +19,6 @@ for port in "$GATEWAY_PORT" "$INTAKE_PORT" "$RUNNER_PORT" 3000; do
   curl --retry 8 --retry-delay 1 --retry-connrefused -fsS "http://127.0.0.1:$port/health"
   curl --retry 4 --retry-delay 1 -fsS "http://127.0.0.1:$port/ready"
 done
-curl -fsS http://127.0.0.1:3000/ | grep 'All systems ready' >/dev/null
+curl -fsS http://127.0.0.1:3000/api/v1/auth/session | grep '"configured"' >/dev/null
+curl -fsS http://127.0.0.1:3000/status | grep 'All systems ready' >/dev/null
 for pid in "${pids[@]}"; do kill -0 "$pid"; done

@@ -3,12 +3,17 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@casey/runtime": "workspace:*"
+    "@casey/runtime": "workspace:*",
+    "express": "5.3.0",
+    "@types/express": "^5",
+    "zod": "^4.3.6",
+    "@casey/github": "workspace:*",
+    "cookie": "^1.0.2"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "bun build index.ts --target=bun --packages=external --outdir=dist",
-    "dev": "bun --env-file=../../.env index.ts",
+    "build": "bun build src/index.ts --target=bun --packages=external --outdir=dist",
+    "dev": "bun --env-file=../../.env run --watch src/index.ts",
     "start": "bun --env-file=../../.env dist/index.js"
   }
 }

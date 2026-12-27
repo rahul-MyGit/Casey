@@ -4,3 +4,45 @@ capabilities {
   +postgres16
   +postgresDriver
 }
+
+model User {
+    id          String @id
+    login       String
+    memberships Membership[]
+}
+
+model Workspace {
+    id            String @id
+    login         String
+    kind          String
+    memberships   Membership[]
+    installations Installation[]
+}
+
+model Membership {
+    userId      String
+    workspaceId String
+    user        User @relation(fields: [userId], references: [id])
+    workspace   Workspace @relation(fields: [workspaceId], references: [id])
+
+    @@id([userId, workspaceId])
+}
+
+model Installation {
+    id           String @id
+    workspaceId  String
+    active       Boolean
+    workspace    Workspace @relation(fields: [workspaceId], references: [id])
+    repositories Repository[]
+}
+
+model Repository {
+    id             String @id
+    installationId String
+    fullName       String
+    private        Boolean
+    active         Boolean
+    installation   Installation @relation(fields: [installationId], references: [id])
+
+    @@index([installationId])
+}

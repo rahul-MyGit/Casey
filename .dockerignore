@@ -11,3 +11,4 @@
 **/snapshots
 **/*.zip
 **/coverage
+!packages/storage/migrations/snapshots/**
