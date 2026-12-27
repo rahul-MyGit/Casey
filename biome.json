@@ -1,0 +1,15 @@
+{
+  "files": {
+    "includes": [
+      "**",
+      "!!**/.next",
+      "!!**/dist",
+      "!!**/.turbo",
+      "!!**/contract.json",
+      "!!**/contract.d.ts",
+      "!!**/next-env.d.ts",
+      "!!**/bun.lock"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@casey/intake",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@casey/runtime": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "bun build index.ts --target=bun --packages=external --outdir=dist",
+    "dev": "bun --env-file=../../.env index.ts",
+    "start": "bun --env-file=../../.env dist/index.js"
+  }
+}
