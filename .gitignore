@@ -1,0 +1,16 @@
+*.[mM][dD]
+!/README.md
+.cursor*
+.env*
+!.env.example
+node_modules/
+.turbo/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+snapshots/
+*.pem
+*.key
+next-env.d.ts

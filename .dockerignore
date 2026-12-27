@@ -1,0 +1,13 @@
+**/.git
+**/.cursor*
+**/*.[mM][dD]
+**/node_modules
+**/.turbo
+**/.next
+**/dist
+**/.env*
+**/*.pem
+**/*.key
+**/snapshots
+**/*.zip
+**/coverage
