@@ -1,0 +1,182 @@
+[
+  {
+    "id": "column.public.ReviewRun.author",
+    "label": "Add column \"author\" to \"ReviewRun\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "author",
+        "table": "ReviewRun"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"author\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "author"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"author\" on \"ReviewRun\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"author\"",
+        "sql": "ALTER TABLE \"public\".\"ReviewRun\" ADD COLUMN \"author\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"author\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "author"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"author\" on \"ReviewRun\""
+        }
+      },
+      {
+        "description": "verify column \"author\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "author",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ReviewRun.coverage",
+    "label": "Add column \"coverage\" to \"ReviewRun\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "coverage",
+        "table": "ReviewRun"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"coverage\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "coverage"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"coverage\" on \"ReviewRun\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"coverage\"",
+        "sql": "ALTER TABLE \"public\".\"ReviewRun\" ADD COLUMN \"coverage\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"coverage\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "coverage"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"coverage\" on \"ReviewRun\""
+        }
+      },
+      {
+        "description": "verify column \"coverage\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "coverage",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "column.public.ReviewRun.title",
+    "label": "Add column \"title\" to \"ReviewRun\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "title",
+        "table": "ReviewRun"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"title\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "title"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"title\" on \"ReviewRun\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"title\"",
+        "sql": "ALTER TABLE \"public\".\"ReviewRun\" ADD COLUMN \"title\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"title\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "title"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"title\" on \"ReviewRun\""
+        }
+      },
+      {
+        "description": "verify column \"title\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "title",
+          "text"
+        ]
+      }
+    ]
+  }
+]

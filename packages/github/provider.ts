@@ -101,7 +101,7 @@ export class GitHubProvider implements Provider {
         }
     }
 
-    installationClient(id: string) {
+    installationClient(id: string): Promise<Octokit> {
         return this.app.getInstallationOctokit(Number(id));
     }
 

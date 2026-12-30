@@ -43,6 +43,7 @@
       "dependencies": {
         "@casey/github": "workspace:*",
         "@casey/queue": "workspace:*",
+        "@casey/review-engine": "workspace:*",
         "@casey/runtime": "workspace:*",
       },
     },

@@ -4,6 +4,7 @@ import type { Outcome, Work } from "@casey/queue";
 export function deliveryWorker(
     installations: Pick<InstallationService, "reconcile">,
     provider: Pick<GitHubProvider, "snapshot" | "currentPullRequest">,
+    review?: (work: Work, fullName: string) => Promise<Outcome>,
 ) {
     return async function processDelivery(work: Work): Promise<Outcome> {
         if (!work.repositoryId) {
@@ -26,7 +27,7 @@ export function deliveryWorker(
         if (pr.head !== work.head || pr.base !== work.base)
             return { status: "superseded", reason: "revision_changed" };
 
-        // Diff processing and publication arrive in later phases.
+        if (review) return review(work, repo.full_name);
         return { status: "skipped", reason: "review_engine_pending" };
     };
 }
