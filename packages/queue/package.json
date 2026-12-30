@@ -1,0 +1,16 @@
+{
+  "name": "@casey/queue",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@casey/storage": "workspace:*",
+    "bullmq": "6.9.10",
+    "zod": "^4.3.6",
+    "ioredis": "^5.8.2"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit false --declaration --emitDeclarationOnly --outDir dist"
+  }
+}

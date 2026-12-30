@@ -21,3 +21,4 @@ export function openStorage(connectionString: string) {
     };
 }
 export type Storage = ReturnType<typeof openStorage>;
+export type { PoolClient } from "pg";

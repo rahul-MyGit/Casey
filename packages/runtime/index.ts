@@ -54,9 +54,12 @@ export function handler(
     };
 }
 
-export type Resources = { storage: Storage; redis: RedisClient };
+export type Resources = { storage: Storage; redis: RedisClient; redisUrl: string };
 
-export function start(service: Service, mount?: (app: Express, resources: Resources) => void) {
+export function start(
+    service: Service,
+    mount?: (app: Express, resources: Resources) => void | (() => Promise<void>),
+) {
     const env = config(service, process.env);
     const storage = openStorage(env.DATABASE_URL);
     const redis = new RedisClient(env.REDIS_URL, { connectionTimeout: 1500, autoReconnect: true });
@@ -86,7 +89,7 @@ export function start(service: Service, mount?: (app: Express, resources: Resour
         res.set("x-request-id", result.headers.get("x-request-id") ?? crypto.randomUUID());
         res.status(result.status).json(await result.json());
     });
-    mount?.(app, { storage, redis });
+    const stop = mount?.(app, { storage, redis, redisUrl: env.REDIS_URL });
     app.use((_req, res) => {
         res.status(404).json({ status: 404, message: "Not found", data: null });
     });
@@ -100,6 +103,7 @@ export function start(service: Service, mount?: (app: Express, resources: Resour
         closing = true;
         const deadline = setTimeout(() => process.exit(1), 8000);
         await new Promise<void>((resolve) => server.close(() => resolve()));
+        await stop?.();
         redis.close();
         await storage.close();
         clearTimeout(deadline);

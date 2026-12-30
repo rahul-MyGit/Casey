@@ -16,7 +16,7 @@ export class AuthService {
     readonly installations;
     private redis;
     constructor(
-        resources: Resources,
+        resources: Pick<Resources, "storage" | "redis">,
         private provider: Provider,
         readonly settings: Settings,
     ) {

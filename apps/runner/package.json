@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@casey/runtime": "workspace:*"
+    "@casey/runtime": "workspace:*",
+    "@casey/queue": "workspace:*",
+    "@casey/github": "workspace:*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

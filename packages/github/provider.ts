@@ -101,6 +101,29 @@ export class GitHubProvider implements Provider {
         }
     }
 
+    async currentPullRequest(installationId: string, fullName: string, number: number) {
+        const [owner, repo] = fullName.split("/");
+        if (!owner || !repo) throw new CustomError(502, "Invalid repository name");
+        try {
+            const client = await this.app.getInstallationOctokit(Number(installationId));
+            const { data } = await client.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+                owner,
+                repo,
+                pull_number: number,
+            });
+            return {
+                repositoryId: String(data.base.repo.id),
+                head: data.head.sha,
+                base: data.base.sha,
+                draft: data.draft,
+                state: data.state,
+            };
+        } catch (error) {
+            if (error instanceof Error && "status" in error && error.status === 404) return null;
+            throw new CustomError(502, "Could not check pull request");
+        }
+    }
+
     async snapshot(id: string) {
         try {
             const { data } = await this.app.octokit.request(

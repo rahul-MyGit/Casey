@@ -46,3 +46,38 @@ model Repository {
 
     @@index([installationId])
 }
+
+model WebhookDelivery {
+    id             String @id
+    event          String
+    action         String
+    installationId String
+    receivedAt     DateTime @default(now())
+    work           OutboxEvent[]
+    runs           ReviewRun[]
+}
+
+model OutboxEvent {
+    id         String @id
+    delivery   WebhookDelivery @relation(fields: [id], references: [id])
+    status     String
+    nextCheck  DateTime @default(now())
+    attempts   Int @default(0)
+    reason     String?
+
+    @@index([status, nextCheck])
+}
+
+model ReviewRun {
+    id           String @id
+    delivery     WebhookDelivery @relation(fields: [id], references: [id])
+    repositoryId String
+    number       Int
+    head         String
+    base         String
+    updatedAt    DateTime
+    status       String
+    reason       String?
+
+    @@index([repositoryId, number, updatedAt])
+}
