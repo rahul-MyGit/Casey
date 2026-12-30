@@ -1,6 +1,6 @@
 import { credentials, GitHubProvider, InstallationService } from "@casey/github";
 import { createTransport, OutboxService } from "@casey/queue";
-import { prepareRun } from "@casey/review-engine";
+import { reviewRun } from "@casey/review-engine";
 import { start } from "@casey/runtime";
 import { deliveryWorker } from "./workers/delivery.worker";
 
@@ -12,21 +12,19 @@ start("runner", (_app, { storage, redisUrl }) => {
     const processWork = deliveryWorker(
         new InstallationService(storage, provider),
         provider,
-        async (work, fullName) => {
+        async (work, fullName, draft) => {
             const [owner, repo] = fullName.split("/");
             if (!owner || !repo) throw new Error("Missing repository");
             const client = await provider.installationClient(work.installationId);
-            const input = await prepareRun(
+            const input = await reviewRun(
                 storage,
                 client,
                 { owner, repo, pull_number: work.number },
                 work,
+                draft,
             );
-            if (!input) return { status: "superseded", reason: "revision_changed" };
-            return {
-                status: "skipped",
-                reason: input.chunks.length ? "review_engine_pending" : "no_reviewable_changes",
-            };
+            if (input.status) return input;
+            return { status: "partial", reason: "publication_pending" };
         },
     );
     return createTransport(redisUrl, new OutboxService(storage), processWork);

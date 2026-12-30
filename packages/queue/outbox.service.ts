@@ -18,8 +18,18 @@ async function recordReview(client: Connection, id: string, action: string, pr: 
     let reason: string | null = null;
     if (last?.newer) reason = "late_delivery";
     else if (action === "closed") reason = "closed";
-    else if (pr.draft) reason = "draft";
     else if (
+        pr.draft &&
+        !(
+            await client.query(
+                'SELECT 1 FROM "ReviewSetting" s JOIN "WebhookDelivery" d USING ("installationId") WHERE d.id=$1 AND s."repositoryId"=$2 AND enabled AND drafts',
+                [id, repositoryId],
+            )
+        ).rowCount
+    )
+        reason = "draft";
+    else if (
+        action !== "manual" &&
         last &&
         last.head === head &&
         last.base === base &&

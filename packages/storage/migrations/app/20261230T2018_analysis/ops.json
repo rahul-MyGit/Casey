@@ -1,0 +1,111 @@
+[
+  {
+    "id": "table.ReviewSetting",
+    "label": "Create table \"ReviewSetting\"",
+    "summary": "Creates table \"ReviewSetting\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "ReviewSetting"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"ReviewSetting\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ReviewSetting\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"ReviewSetting\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"ReviewSetting\"",
+        "sql": "CREATE TABLE \"public\".\"ReviewSetting\" (\n  \"confidence\" float8 NOT NULL,\n  \"drafts\" bool NOT NULL,\n  \"enabled\" bool NOT NULL,\n  \"gifs\" bool NOT NULL,\n  \"installationId\" text NOT NULL,\n  \"repositoryId\" text NOT NULL,\n  \"userId\" text NOT NULL,\n  PRIMARY KEY (\"repositoryId\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"ReviewSetting\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"ReviewSetting\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"ReviewSetting\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "column.public.ReviewRun.analysis",
+    "label": "Add column \"analysis\" to \"ReviewRun\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "analysis",
+        "table": "ReviewRun"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"analysis\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "analysis"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"analysis\" on \"ReviewRun\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"analysis\"",
+        "sql": "ALTER TABLE \"public\".\"ReviewRun\" ADD COLUMN \"analysis\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"analysis\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "analysis"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"analysis\" on \"ReviewRun\""
+        }
+      },
+      {
+        "description": "verify column \"analysis\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "analysis",
+          "text"
+        ]
+      }
+    ]
+  }
+]
