@@ -94,8 +94,12 @@ export function start(
         res.status(404).json({ status: 404, message: "Not found", data: null });
     });
     app.use(handleError);
-    const server = app.listen(env.port, "127.0.0.1", () =>
-        console.info(`${service} listening on ${env.port}`),
+    const server = app.listen(
+        env.port,
+        service === "intake" && process.env.CASEY_CONTAINER_INTAKE === "1"
+            ? "0.0.0.0"
+            : "127.0.0.1",
+        () => console.info(`${service} listening on ${env.port}`),
     );
     let closing = false;
     async function shutdown() {

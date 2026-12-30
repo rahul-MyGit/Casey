@@ -142,6 +142,9 @@ test("installation changes, scoped access and revocation before delayed work", a
         ).status,
     ).toBe(403);
     team.repositories.push(extra);
+    const page = await request(alice, "/repositories?page=1&limit=1");
+    expect(page.headers.get("x-total-count")).toBe("2");
+    expect((await page.json()).data).toHaveLength(1);
     // A missed webhook must not hide new grants on refresh.
     expect((await read(alice, 13)).status).toBe(200);
     expect((await read(bob, 13)).status).toBe(403);

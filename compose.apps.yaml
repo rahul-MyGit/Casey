@@ -1,0 +1,43 @@
+x-base: &base
+  DATABASE_URL: postgresql://casey:${POSTGRES_PASSWORD}@postgres:5432/casey
+  REDIS_URL: redis://redis:6379
+x-review: &review
+  <<: *base
+  GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+  GITHUB_PRIVATE_KEY: ${GITHUB_PRIVATE_KEY:-}
+  GITHUB_APP_SLUG: ${GITHUB_APP_SLUG:-}
+  STUDIO_ORIGIN: ${STUDIO_ORIGIN:-http://localhost:3000}
+  CASEY_KEY_SECRET: ${CASEY_KEY_SECRET:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+services:
+  studio:
+    build: { context: ., target: studio }
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:4102:4102"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+  gateway:
+    build: { context: ., target: gateway }
+    network_mode: service:studio
+    environment:
+      <<: *review
+      GATEWAY_PORT: 4101
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+  intake:
+    build: { context: ., target: intake }
+    network_mode: service:studio
+    environment:
+      <<: *base
+      INTAKE_PORT: 4102
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+  runner:
+    build: { context: ., target: runner }
+    network_mode: service:studio
+    environment:
+      <<: *review
+      RUNNER_PORT: 4103
+      CASEY_FOCUS_GIF: ${CASEY_FOCUS_GIF:-}
+      CASEY_CELEBRATE_GIF: ${CASEY_CELEBRATE_GIF:-}
