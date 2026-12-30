@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { createHash, createHmac, randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import type { Provider, Snapshot } from "@casey/github";
 import { config, handleError } from "@casey/runtime";
 import { openStorage } from "@casey/storage";
@@ -7,7 +7,6 @@ import { RedisClient } from "bun";
 import express from "express";
 import { routes as gateway } from "../apps/gateway/src/routes";
 import { AuthService } from "../apps/gateway/src/service/auth.service";
-import { routes as intake } from "../apps/intake/src/routes";
 
 const env = config("gateway", process.env);
 const database = new URL(env.DATABASE_URL);
@@ -16,7 +15,7 @@ if (!["127.0.0.1", "localhost"].includes(database.hostname) || database.pathname
 const storage = openStorage(env.DATABASE_URL);
 const redis = new RedisClient(env.REDIS_URL);
 const origin = "http://localhost:3000";
-const secret = crypto.randomUUID();
+
 const base = randomInt(1000000000000, 2000000000000);
 const id = (offset: number) => String(base + offset);
 function fixture(n: number, login: string): Snapshot {
@@ -65,7 +64,7 @@ const auth = new AuthService({ storage, redis }, provider, {
 });
 const app = express();
 app.use("/api/v1", gateway(auth));
-app.use("/hooks", intake(auth.installations, secret));
+
 app.use(handleError);
 const server = app.listen(0, "127.0.0.1");
 await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -112,28 +111,6 @@ function request(cookie: string, path: string) {
     return fetch(`${host}/api/v1${path}`, { headers: { cookie } });
 }
 
-async function sync(action: string, signed = true) {
-    const body = JSON.stringify({ action, installation: { id: Number(team.installation.id) } });
-    const signature = createHmac("sha256", signed ? secret : "invalid")
-        .update(body)
-        .digest("hex");
-    const response = await fetch(`${host}/hooks/github`, {
-        method: "POST",
-        body,
-        headers: {
-            "content-type": "application/json",
-            "x-github-event":
-                action === "added" || action === "removed"
-                    ? "installation_repositories"
-                    : action === "renamed"
-                      ? "repository"
-                      : "installation",
-            "x-hub-signature-256": `sha256=${signature}`,
-        },
-    });
-    expect(response.status).toBe(signed ? 204 : 401);
-}
-
 test("OAuth state is browser-bound and single-use, sessions are private and logout revokes access", async () => {
     expect((await request("", "/repositories")).status).toBe(401);
     const cookie = await login("bob");
@@ -146,9 +123,8 @@ test("OAuth state is browser-bound and single-use, sessions are private and logo
     expect((await request(cookie, "/repositories")).status).toBe(401);
 });
 
-test("signed installation changes, scoped access and revocation before delayed work", async () => {
-    await sync("created", false);
-    await sync("created");
+test("installation changes, scoped access and revocation before delayed work", async () => {
+    await auth.installations.reconcile(id(10));
     const alice = await login("alice");
     const bob = await login("bob");
     const read = (cookie: string, n: number) => request(cookie, `/repositories/${id(n)}`);
@@ -156,21 +132,21 @@ test("signed installation changes, scoped access and revocation before delayed w
     expect((await read(bob, 22)).status).toBe(200);
     expect((await read(alice, 22)).status).toBe(403);
     team.repositories.push(extra);
-    await sync("added");
+    // A missed webhook must not hide new grants on refresh.
     expect((await read(alice, 13)).status).toBe(200);
     expect((await read(bob, 13)).status).toBe(403);
     expect(await (await request(bob, "/repositories")).text()).not.toContain(extra.full_name);
     extra.full_name = "team/renamed";
-    await sync("renamed");
+
     expect(await (await read(alice, 13)).text()).toContain("team/renamed");
     team.repositories.pop();
-    await sync("removed");
+    await auth.installations.reconcile(id(10));
     expect((await read(alice, 13)).status).toBe(403);
     team.installation.suspended_at = new Date().toISOString();
-    await sync("suspend");
+    await auth.installations.reconcile(id(10));
     expect((await read(alice, 12)).status).toBe(403);
     team.installation.suspended_at = null;
-    await sync("unsuspend");
+    await auth.installations.reconcile(id(10));
     expect((await read(alice, 12)).status).toBe(200);
     const actor = await auth.getPrincipal(alice.split("=")[1]);
     if (!actor) throw new Error("Missing session");
@@ -179,6 +155,6 @@ test("signed installation changes, scoped access and revocation before delayed w
     await expect(pending()).rejects.toThrow("Repository access denied");
     expect((await read(alice, 12)).status).toBe(403);
     installed.delete(id(10));
-    await sync("deleted");
+    await auth.installations.reconcile(id(10));
     expect((await read(bob, 12)).status).toBe(403);
 });

@@ -1,13 +1,13 @@
-import type { InstallationService } from "@casey/github";
+import type { OutboxService } from "@casey/queue";
 import { Router, raw } from "express";
-import { installationWebhook } from "../controllers/installation.controller";
+import { githubWebhook } from "../controllers/webhook.controller";
 
-export function routes(service: InstallationService, secret: string) {
+export function routes(service: OutboxService, secret: string) {
     const router = Router();
     router.post(
         "/github",
         raw({ type: "application/json", inflate: false, limit: "25mb" }),
-        installationWebhook(service, secret),
+        githubWebhook(service, secret),
     );
     return router;
 }

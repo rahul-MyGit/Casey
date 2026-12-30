@@ -7,8 +7,7 @@
     "express": "5.3.0",
     "@types/express": "^5",
     "zod": "^4.3.6",
-    "@casey/github": "workspace:*",
-    "@octokit/webhooks-methods": "6.0.0"
+    "@casey/queue": "workspace:*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

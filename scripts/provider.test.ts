@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { GitHubProvider } from "@casey/github";
+import { deliveryWorker } from "../apps/runner/src/workers/delivery.worker";
 
 test("Octokit separates user access from the installation inventory", async () => {
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -22,6 +23,13 @@ test("Octokit separates user access from the installation inventory", async () =
                 switch (path) {
                     case "/login/oauth/access_token":
                         return json({ access_token: "example-user", expires_in: 1800 });
+                    case "/repos/team/app/pulls/7":
+                        return json({
+                            base: { repo, sha: "base" },
+                            head: { sha: "head" },
+                            state: "open",
+                            draft: false,
+                        });
                     case "/user":
                         return json({ id: 123, login: "alice" });
                     case "/user/installations":
@@ -67,6 +75,28 @@ test("Octokit separates user access from the installation inventory", async () =
         expect(snapshot?.installation.account.id).toBe("505");
         expect(calls.get("/user/installations/909/repositories")).toContain("example-user");
         expect(calls.get("/installation/repositories")).toContain("example-install");
+
+        const worker = deliveryWorker(
+            {
+                async reconcile() {
+                    throw new Error("Unexpected sync");
+                },
+            },
+            provider,
+        );
+        const work = {
+            id: crypto.randomUUID(),
+            attempts: 1,
+            installationId: "909",
+            repositoryId: "202",
+            number: 7,
+            base: "base",
+            head: "head",
+        };
+        expect((await worker(work)).reason).toBe("review_engine_pending");
+        expect((await worker({ ...work, head: "stale" })).status).toBe("superseded");
+        expect((await worker({ ...work, repositoryId: "900" })).reason).toBe("access_revoked");
+        expect(calls.get("/repos/team/app/pulls/7")).toContain("example-install");
     } finally {
         network.mockRestore();
     }

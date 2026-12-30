@@ -19,10 +19,15 @@ export class InstallationService {
 
     async reconcile(id: string) {
         // Only the installation's full GitHub inventory may remove shared repositories.
-        const snapshot = await this.provider.snapshot(id);
         const client = await this.storage.pool.connect();
         try {
             await client.query("BEGIN");
+            const { rows } = await client.query<{ locked: boolean }>(
+                "SELECT pg_try_advisory_xact_lock(hashtextextended($1,1)) AS locked",
+                [id],
+            );
+            if (!rows[0]?.locked) throw new CustomError(503, "Installation update in progress");
+            const snapshot = await this.provider.snapshot(id);
             await client.query('UPDATE "Installation" SET active=false WHERE id=$1', [id]);
             await client.query('UPDATE "Repository" SET active=false WHERE "installationId"=$1', [
                 id,
@@ -79,11 +84,25 @@ export class InstallationService {
         const existing = ids.length
             ? await this.storage.db.orm.public.Installation.where((row) => row.id.in(ids)).all()
             : [];
-        const known = new Set(existing.map((item) => item.id));
+        const known = new Set(existing.filter((item) => item.active).map((item) => item.id));
+        const active = ids.length
+            ? await this.storage.db.orm.public.Repository.where((row) =>
+                  row.installationId.in(ids),
+              ).all()
+            : [];
+        const inventory = new Map(active.filter((row) => row.active).map((row) => [row.id, row]));
         const grants = new Map<string, { fullName: string; private: boolean }>();
         for (const { installation, repositories } of snapshots) {
             if (installation.suspended_at) continue;
-            if (!known.has(installation.id)) await this.reconcile(installation.id);
+            const changed = repositories.some((repo) => {
+                const saved = inventory.get(repo.id);
+                return (
+                    saved?.installationId !== installation.id ||
+                    saved.fullName !== repo.full_name ||
+                    saved.private !== repo.private
+                );
+            });
+            if (!known.has(installation.id) || changed) await this.reconcile(installation.id);
             for (const repo of repositories) {
                 const key = [installation.account.id, installation.id, repo.id].join(":");
                 grants.set(key, { fullName: repo.full_name, private: repo.private });
