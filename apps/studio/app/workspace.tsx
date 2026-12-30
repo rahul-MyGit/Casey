@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import { ApiError, api } from "./api";
+import { Dashboard } from "./dashboard";
 import { SignIn } from "./sign-in";
 
 const session = z.object({
@@ -27,6 +28,7 @@ export function Workspace({ loginFailed }: { loginFailed: boolean }) {
     const [selectedId, setSelectedId] = useState("");
     const [error, setError] = useState("");
     const [pending, setPending] = useState(true);
+    const [query, setQuery] = useState("");
     const selected = repos.find((repo) => repo.id === selectedId);
 
     const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -38,7 +40,12 @@ export function Workspace({ loginFailed }: { loginFailed: boolean }) {
             const current = await api("/auth/session", session, { signal });
             if (signal?.aborted) return;
             setAccount(current);
-            if (current.user) setRepos(await api("/repositories", repository.array(), { signal }));
+            if (current.user) {
+                const list = await api("/repositories", repository.array(), { signal });
+                if (signal?.aborted) return;
+                setRepos(list);
+                setSelectedId(new URLSearchParams(window.location.search).get("repo") ?? "");
+            }
         } catch (error) {
             if (!signal?.aborted) setError(errorMessage(error));
         } finally {
@@ -103,7 +110,7 @@ export function Workspace({ loginFailed }: { loginFailed: boolean }) {
                     Sign out
                 </button>
             </div>
-            <h1>{selected ? "Repository selected" : "Repositories"}</h1>
+            {!selected && <h1>Repositories</h1>}
             {pending && <p role="status">Checking access…</p>}
             {error && (
                 <p role="alert">
@@ -111,13 +118,15 @@ export function Workspace({ loginFailed }: { loginFailed: boolean }) {
                 </p>
             )}
             {selected ? (
-                <div>
-                    <h2>{selected.fullName}</h2>
-                    <p>GitHub access verified. Automatic reviews are not enabled yet.</p>
-                    <button type="button" onClick={() => refresh()}>
-                        Back to repositories
-                    </button>
-                </div>
+                <Dashboard
+                    key={selected.id}
+                    id={selected.id}
+                    name={selected.fullName}
+                    back={() => {
+                        window.history.replaceState(null, "", "/");
+                        void refresh();
+                    }}
+                />
             ) : (
                 <>
                     {!pending && !error && !repos.length && (
@@ -126,21 +135,32 @@ export function Workspace({ loginFailed }: { loginFailed: boolean }) {
                             owner to grant access.
                         </p>
                     )}
+                    <input
+                        aria-label="Search repositories"
+                        placeholder="Search repositories…"
+                        type="search"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                    />
                     <ul>
-                        {repos.map((repo) => (
-                            <li key={repo.id}>
-                                <span>
-                                    {repo.fullName} · {repo.private ? "Private" : "Public"}
-                                </span>
-                                <button
-                                    type="button"
-                                    disabled={pending}
-                                    onClick={() => selectRepository(repo.id)}
-                                >
-                                    Select →
-                                </button>
-                            </li>
-                        ))}
+                        {repos
+                            .filter((repo) =>
+                                repo.fullName.toLowerCase().includes(query.toLowerCase()),
+                            )
+                            .map((repo) => (
+                                <li key={repo.id}>
+                                    <span>
+                                        {repo.fullName} · {repo.private ? "Private" : "Public"}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={pending}
+                                        onClick={() => selectRepository(repo.id)}
+                                    >
+                                        Select →
+                                    </button>
+                                </li>
+                            ))}
                     </ul>
                     <div className="tools">
                         {account.installUrl && (
