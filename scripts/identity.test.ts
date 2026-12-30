@@ -158,3 +158,44 @@ test("installation changes, scoped access and revocation before delayed work", a
     await auth.installations.reconcile(id(10));
     expect((await read(bob, 12)).status).toBe(403);
 });
+
+import { Billing } from "../packages/ai";
+
+test("five concurrent credits, idempotent settlement and encrypted rotation", async () => {
+    const user = id(909);
+    const billing = new Billing(storage, user);
+    const previous = process.env.CASEY_KEY_SECRET;
+    process.env.CASEY_KEY_SECRET = Buffer.alloc(32, 5).toString("base64");
+    try {
+        const runs = Array.from({ length: 8 }, () => crypto.randomUUID());
+        const claims = await Promise.allSettled(runs.map((run) => billing.reserve(run)));
+        expect(claims.filter((r) => r.status === "fulfilled")).toHaveLength(5);
+        const [first = "", other = ""] = runs.filter((_, i) => claims[i]?.status === "fulfilled");
+        await billing.reserve(first);
+        await billing.finish(first, true);
+        await billing.finish(first, false);
+        expect((await billing.account()).remaining).toBe(0);
+        await billing.finish(other, false);
+        expect((await billing.account()).remaining).toBe(1);
+        for (const key of ["mock-key-for-test-1234", "mock-key-for-test-5678"]) {
+            await billing.save({ key, model: "test", provider: "openrouter" }, async () =>
+                Response.json({}),
+            );
+            expect((await billing.account()).key?.suffix).toBe(key.slice(-4));
+            expect(
+                JSON.stringify(
+                    (await storage.pool.query('SELECT * FROM "AiKey" WHERE "userId"=$1', [user]))
+                        .rows,
+                ),
+            ).not.toContain(key);
+            expect(typeof (await billing.start(other))).toBe("function");
+        }
+        await billing.remove();
+        expect((await billing.account()).key).toBeNull();
+    } finally {
+        if (previous === undefined) delete process.env.CASEY_KEY_SECRET;
+        else process.env.CASEY_KEY_SECRET = previous;
+        await billing.remove();
+        await storage.pool.query('DELETE FROM "Credit" WHERE "userId"=$1', [user]);
+    }
+});

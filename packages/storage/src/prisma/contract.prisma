@@ -84,3 +84,35 @@ model ReviewRun {
 
     @@index([repositoryId, number, updatedAt])
 }
+
+model AiKey {
+    userId String @id
+    provider String
+    model String
+    suffix String
+    encrypted String
+}
+
+model Credit {
+    runId String @id
+    userId String
+    settled Boolean @default(false)
+    createdAt DateTime @default(now())
+    @@index([userId])
+}
+
+model ModelCall {
+    id String @id
+    runId String
+    userId String
+    provider String
+    model String
+    operation String
+    input Int
+    output Int
+    cost Float?
+    status String
+    latency Int
+    createdAt DateTime @default(now())
+    @@index([userId, createdAt])
+}
