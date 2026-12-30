@@ -10,10 +10,11 @@ export async function prepareRun(
     run: { id: string; head: string; base: string },
 ) {
     const diff = await fetchDiff(client, target, run.head, run.base);
+    if (!diff) return null;
     const input = prepare(diff.files, diff.total, await policyAt(client, target, run.base));
-    await storage.pool.query(
+    const saved = await storage.pool.query(
         "UPDATE \"ReviewRun\" SET coverage=$2,title=$3,author=$4 WHERE id=$1 AND status='running'",
         [run.id, JSON.stringify(input.coverage), diff.title, diff.author],
     );
-    return input;
+    return saved.rowCount ? input : null;
 }

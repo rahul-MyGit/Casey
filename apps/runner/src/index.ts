@@ -22,6 +22,7 @@ start("runner", (_app, { storage, redisUrl }) => {
                 { owner, repo, pull_number: work.number },
                 work,
             );
+            if (!input) return { status: "superseded", reason: "revision_changed" };
             return {
                 status: "skipped",
                 reason: input.chunks.length ? "review_engine_pending" : "no_reviewable_changes",

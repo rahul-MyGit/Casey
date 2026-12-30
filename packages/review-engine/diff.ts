@@ -23,8 +23,7 @@ export async function fetchDiff(
         per_page: 100,
     });
     const { data } = await client.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", target);
-    if (data.head.sha !== head || data.base.sha !== base || data.state !== "open")
-        throw new Error("Revision changed");
+    if (data.head.sha !== head || data.base.sha !== base || data.state !== "open") return null;
     return { files, total: data.changed_files, title: data.title, author: data.user.login };
 }
 
