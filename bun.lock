@@ -21,7 +21,10 @@
     "apps/gateway": {
       "name": "@casey/gateway",
       "dependencies": {
+        "@casey/ai": "workspace:*",
         "@casey/github": "workspace:*",
+        "@casey/queue": "workspace:*",
+        "@casey/review-engine": "workspace:*",
         "@casey/runtime": "workspace:*",
         "@types/express": "^5",
         "cookie": "^1.0.2",

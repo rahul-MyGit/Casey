@@ -14,6 +14,7 @@ export const opaque = z.string().regex(/^[\w-]{43}$/);
 
 export class AuthService {
     readonly installations;
+    readonly storage;
     private redis;
     constructor(
         resources: Pick<Resources, "storage" | "redis">,
@@ -21,6 +22,7 @@ export class AuthService {
         readonly settings: Settings,
     ) {
         this.redis = resources.redis;
+        this.storage = resources.storage;
         this.installations = new InstallationService(resources.storage, provider);
     }
 

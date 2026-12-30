@@ -1,12 +1,13 @@
 import { afterAll, expect, test } from "bun:test";
 import { createHash, randomInt } from "node:crypto";
-import type { Provider, Snapshot } from "@casey/github";
+import type { Provider, Snapshot, userClient } from "@casey/github";
 import { config, handleError } from "@casey/runtime";
 import { openStorage } from "@casey/storage";
 import { RedisClient } from "bun";
 import express from "express";
 import { routes as gateway } from "../apps/gateway/src/routes";
 import { AuthService } from "../apps/gateway/src/service/auth.service";
+import { DashboardService } from "../apps/gateway/src/service/dashboard.service";
 
 const env = config("gateway", process.env);
 const database = new URL(env.DATABASE_URL);
@@ -131,6 +132,15 @@ test("installation changes, scoped access and revocation before delayed work", a
     expect((await read(alice, 12)).status).toBe(200);
     expect((await read(bob, 22)).status).toBe(200);
     expect((await read(alice, 22)).status).toBe(403);
+    expect((await request(alice, `/dashboard/${id(22)}`)).status).toBe(403);
+    expect(
+        (
+            await fetch(`${host}/api/v1/dashboard/key`, {
+                method: "DELETE",
+                headers: { cookie: alice, origin: "https://example.org" },
+            })
+        ).status,
+    ).toBe(403);
     team.repositories.push(extra);
     // A missed webhook must not hide new grants on refresh.
     expect((await read(alice, 13)).status).toBe(200);
@@ -150,6 +160,30 @@ test("installation changes, scoped access and revocation before delayed work", a
     expect((await read(alice, 12)).status).toBe(200);
     const actor = await auth.getPrincipal(alice.split("=")[1]);
     if (!actor) throw new Error("Missing session");
+    const api = {
+        rest: {
+            repos: {
+                get: async () => ({
+                    data: {
+                        id: Number(id(12)),
+                        default_branch: "main",
+                        permissions: { admin: false },
+                    },
+                }),
+            },
+        },
+        request: async () => {
+            throw Object.assign(new Error(), { status: 404 });
+        },
+    } as unknown as ReturnType<typeof userClient>;
+    const dashboard = new DashboardService(auth, () => api);
+    expect(await dashboard.overview(actor, id(12), 1, 30)).toMatchObject({
+        admin: false,
+        metrics: { total: 0 },
+        account: { remaining: 5 },
+        runs: [],
+    });
+    await expect(dashboard.rerun(actor, id(12), 1)).rejects.toThrow("administrator required");
     const pending = () => auth.installations.authorizeRepository(actor, id(12));
     revoked = true;
     await expect(pending()).rejects.toThrow("Repository access denied");
