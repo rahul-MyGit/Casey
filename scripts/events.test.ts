@@ -339,3 +339,149 @@ test("paginated patches use the pinned policy and only persist coverage for the 
     expect(await prepareRun(storage, api, target, work)).toBeNull();
     await outbox.finish(id, { status: "skipped", reason: "fixture" });
 });
+
+test("release rehearsal reconciles delivery, publication and spending across revisions", async () => {
+    const sponsor = crypto.randomUUID();
+    const slug = process.env.GITHUB_APP_SLUG,
+        key = process.env.ANTHROPIC_API_KEY;
+    process.env.GITHUB_APP_SLUG = "fixture";
+    process.env.ANTHROPIC_API_KEY = "fixture";
+    const user = { login: "fixture[bot]" };
+    type Comment = { id: number; body: string; user: typeof user };
+    const summaries: Comment[] = [],
+        threads: Comment[] = [];
+    const target = { owner: "sample", repo: "fixture", pull_number: 72 };
+    try {
+        await storage.pool.query(
+            `INSERT INTO "ReviewSetting" ("repositoryId","installationId","userId",enabled,drafts,confidence,gifs) VALUES ('51','43',$1,true,false,0.75,false) ON CONFLICT ("repositoryId") DO UPDATE SET "userId"=$1`,
+            [sponsor],
+        );
+        for (const revision of [1, 2]) {
+            const id = crypto.randomUUID();
+            const event = pull(
+                revision === 1 ? "opened" : "synchronize",
+                revision === 1 ? "a" : "b",
+                72,
+                revision,
+            );
+            expect(await send(id, event)).toBe(202);
+            expect(await send(id, event)).toBe(204);
+            const work = await outbox.begin(id);
+            if (!work) throw new Error("Expected run");
+            const current = {
+                ...event.pull_request,
+                state: "open",
+                user: { login: "test" },
+                title: "Average",
+                changed_files: 1,
+                base: { sha: work.base, repo: { id: 51 } },
+            };
+            const listComments = () => {},
+                listReviewComments = () => {};
+            const api = {
+                request: async (path: string) => ({
+                    data: path.includes("contents") ? { size: 2, content: "e30=" } : current,
+                }),
+                paginate: async (method: unknown) => {
+                    if (method === listComments) return summaries;
+                    if (method === listReviewComments) return threads;
+                    if (typeof method !== "string") return [];
+                    return [
+                        {
+                            filename: "avg.ts",
+                            status: "modified",
+                            patch: "@@ -0,0 +1 @@\n+return total / n",
+                            additions: 1,
+                            deletions: 0,
+                        },
+                    ];
+                },
+                rest: {
+                    checks: { create: async () => ({ data: { id: 42 } }), update: async () => {} },
+                    issues: {
+                        listComments,
+                        createComment: async ({ body }: { body: string }) => {
+                            summaries.push({ body, id: 1, user });
+                            return { data: { id: 1 } };
+                        },
+                        updateComment: async ({
+                            body,
+                            comment_id,
+                        }: {
+                            body: string;
+                            comment_id: number;
+                        }) => {
+                            const row = summaries.find((x) => x.id === comment_id);
+                            if (!row) throw new Error("Missing summary");
+                            row.body = body;
+                            return { data: row };
+                        },
+                    },
+                    pulls: {
+                        listReviewComments,
+                        get: async () => ({ data: current }),
+                        createReview: async ({
+                            comments,
+                        }: {
+                            comments: { line: number; path: string; body: string }[];
+                        }) => {
+                            for (const comment of comments) {
+                                expect(comment).toMatchObject({ path: "avg.ts", line: 1 });
+                                threads.push({ user, id: threads.length + 1, body: comment.body });
+                            }
+                        },
+                    },
+                },
+            } as unknown as import("@casey/github").InstallationClient;
+            const answer = (value: unknown) =>
+                Response.json({
+                    content: [{ text: JSON.stringify(value) }],
+                    usage: { input_tokens: 10, output_tokens: 2 },
+                });
+            const http = spyOn(globalThis, "fetch")
+                .mockResolvedValueOnce(answer({ type: "feature" }))
+                .mockResolvedValueOnce(
+                    answer({
+                        summary: "Check division",
+                        findings: [
+                            {
+                                path: "avg.ts",
+                                line: 1,
+                                confidence: 1,
+                                severity: "high",
+                                category: "correctness",
+                                problem: "Zero divisor",
+                                evidence: "total / n",
+                                consequence: "Nonfinite result",
+                                fix: "Guard zero",
+                            },
+                        ],
+                    }),
+                )
+                .mockRejectedValue(new Error("Unexpected call"));
+            try {
+                const result = await executeReview(storage, api, target, work, false);
+                expect(result.status).toBe("published");
+                expect(await executeReview(storage, api, target, work, false)).toEqual(result);
+                expect(http).toHaveBeenCalledTimes(2);
+                await outbox.finish(id, result, work.attempts);
+            } finally {
+                http.mockRestore();
+            }
+            expect(summaries).toHaveLength(1);
+            expect(summaries[0]?.body).toContain(id);
+            expect(threads).toHaveLength(1);
+        }
+        const { rows } = await storage.pool.query(
+            `SELECT r.head,count(*)::int AS calls,sum(c.input+c.output)::int AS tokens FROM "ReviewRun" r JOIN "Credit" q ON q."runId"=r.id JOIN "ModelCall" c ON c."runId"=r.id WHERE q."userId"=$1 AND q.settled AND r.status='published' GROUP BY r.head`,
+            [sponsor],
+        );
+        expect(rows).toHaveLength(2);
+        for (const row of rows) expect(row).toMatchObject({ calls: 2, tokens: 24 });
+    } finally {
+        if (slug === undefined) delete process.env.GITHUB_APP_SLUG;
+        else process.env.GITHUB_APP_SLUG = slug;
+        if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
+        else process.env.ANTHROPIC_API_KEY = key;
+    }
+});

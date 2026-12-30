@@ -12,3 +12,7 @@
 **/*.zip
 **/coverage
 !packages/storage/migrations/snapshots/**
+
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo

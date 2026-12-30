@@ -21,7 +21,8 @@
     "db:migrate": "bun run db:generate && bun run --cwd packages/storage migrate",
     "test:integration": "tsc --project scripts/tsconfig.json && bun test scripts/identity.test.ts scripts/provider.test.ts scripts/events.test.ts",
     "queue:failed": "bun scripts/failed.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "baseline": "bun scripts/baseline.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
