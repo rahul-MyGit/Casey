@@ -80,6 +80,14 @@
         "zod": "^4.3.6",
       },
     },
+    "packages/review-engine": {
+      "name": "@casey/review-engine",
+      "dependencies": {
+        "@casey/github": "workspace:*",
+        "@casey/storage": "workspace:*",
+        "zod": "^4.3.6",
+      },
+    },
     "packages/runtime": {
       "name": "@casey/runtime",
       "dependencies": {
@@ -152,6 +160,8 @@
     "@casey/intake": ["@casey/intake@workspace:apps/intake"],
 
     "@casey/queue": ["@casey/queue@workspace:packages/queue"],
+
+    "@casey/review-engine": ["@casey/review-engine@workspace:packages/review-engine"],
 
     "@casey/runner": ["@casey/runner@workspace:apps/runner"],
 
