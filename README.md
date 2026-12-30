@@ -67,3 +67,20 @@ bun run infra:down
 Turborepo runs workspace tasks. Use `bun run lint`, `bun run typecheck`, `bun run test` and `bun run build` individually or `bun run format` to apply Biome fixes. The build generates the Prisma 8 contract from `packages/storage/src/prisma/contract.prisma`. Run `bun run db:generate` to refresh it separately. Compose retains local data in named volumes.
 
 The crash test starts a disposable Redis container, kills a fixture worker and restarts Redis without persistence. Integration tests use local PostgreSQL and Redis with temporary fixtures and simulated GitHub responses. To verify a live installation, compare two users with different repository grants, remove one grant in GitHub and confirm access disappears on refresh. Suspend and uninstall the test installation and check webhook deliveries in GitHub.
+
+## Review policy and diff limits
+
+Grant Contents read to load `.reviewrc.json` from the exact base commit. An absent file uses empty rules. Invalid JSON, unknown settings and files above 8 KiB trigger a coverage warning. Each rule list accepts up to 20 entries of 300 characters each. Exclusions use Bun glob patterns on current and previous paths.
+
+```json
+{
+  "code_style": ["Prefer async functions"],
+  "architecture": ["Keep SQL out of controllers"],
+  "security": ["Check resource ownership"],
+  "performance": ["Avoid per-row queries"],
+  "exclusions": ["fixtures/**"],
+  "ci": { "install_directory": "apps/studio" }
+}
+```
+
+Casey reads GitHub’s per-file unified patches. It budgets serialized input conservatively by UTF-8 byte count, with up to 12,000 bytes per chunk, 120,000 bytes per run and 20 chunks. Deletions, lockfiles, generated files, unavailable patches, API omissions and skipped ranges are recorded in coverage.

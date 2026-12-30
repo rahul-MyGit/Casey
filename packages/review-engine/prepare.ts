@@ -1,0 +1,19 @@
+import type { InstallationClient } from "@casey/github";
+import type { Storage } from "@casey/storage";
+import { fetchDiff, type Target } from "./diff";
+import { policyAt, prepare } from "./policy";
+
+export async function prepareRun(
+    storage: Storage,
+    client: InstallationClient,
+    target: Target,
+    run: { id: string; head: string; base: string },
+) {
+    const diff = await fetchDiff(client, target, run.head, run.base);
+    const input = prepare(diff.files, diff.total, await policyAt(client, target, run.base));
+    await storage.pool.query(
+        "UPDATE \"ReviewRun\" SET coverage=$2,title=$3,author=$4 WHERE id=$1 AND status='running'",
+        [run.id, JSON.stringify(input.coverage), diff.title, diff.author],
+    );
+    return input;
+}

@@ -43,6 +43,7 @@
       "dependencies": {
         "@casey/github": "workspace:*",
         "@casey/queue": "workspace:*",
+        "@casey/review-engine": "workspace:*",
         "@casey/runtime": "workspace:*",
       },
     },
@@ -77,6 +78,14 @@
         "@casey/storage": "workspace:*",
         "bullmq": "6.9.10",
         "ioredis": "^5.8.2",
+        "zod": "^4.3.6",
+      },
+    },
+    "packages/review-engine": {
+      "name": "@casey/review-engine",
+      "dependencies": {
+        "@casey/github": "workspace:*",
+        "@casey/storage": "workspace:*",
         "zod": "^4.3.6",
       },
     },
@@ -152,6 +161,8 @@
     "@casey/intake": ["@casey/intake@workspace:apps/intake"],
 
     "@casey/queue": ["@casey/queue@workspace:packages/queue"],
+
+    "@casey/review-engine": ["@casey/review-engine@workspace:packages/review-engine"],
 
     "@casey/runner": ["@casey/runner@workspace:apps/runner"],
 

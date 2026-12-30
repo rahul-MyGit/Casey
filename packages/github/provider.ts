@@ -101,6 +101,10 @@ export class GitHubProvider implements Provider {
         }
     }
 
+    installationClient(id: string): Promise<Octokit> {
+        return this.app.getInstallationOctokit(Number(id));
+    }
+
     async currentPullRequest(installationId: string, fullName: string, number: number) {
         const [owner, repo] = fullName.split("/");
         if (!owner || !repo) throw new CustomError(502, "Invalid repository name");
@@ -141,3 +145,4 @@ export class GitHubProvider implements Provider {
         }
     }
 }
+export type InstallationClient = Awaited<ReturnType<GitHubProvider["installationClient"]>>;
