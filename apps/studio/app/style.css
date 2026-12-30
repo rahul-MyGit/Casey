@@ -213,3 +213,180 @@ button:disabled {
     grid-row: 1;
   }
 }
+.workspace section[aria-busy] {
+  margin-top: 28px;
+}
+.workspace input:not([type="checkbox"]),
+.workspace select {
+  background: #fffef8;
+  color: inherit;
+  border: 1px solid #abb9ae;
+  border-radius: 8px;
+  font: inherit;
+  padding: 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.workspace input[type="search"] {
+  width: 100%;
+  margin: 12px 0;
+}
+.dashboard fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dashboard h1 {
+  font-size: clamp(34px, 5vw, 60px);
+}
+.dashboard h2,
+.dashboard h3 {
+  letter-spacing: -0.03em;
+}
+.dashboard h3 {
+  margin: 8px 0;
+  font-size: 23px;
+}
+.dashboard nav,
+.dashboard .run,
+.metrics,
+.panels,
+.usage {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.dashboard nav {
+  padding: 12px 0;
+  border-block: 1px solid #bdc7bb;
+  gap: 5px;
+}
+.dashboard nav button,
+.dashboard .tools button,
+.dashboard dialog button {
+  background: transparent;
+  color: #1a332e;
+  padding: 11px;
+}
+.dashboard button[aria-pressed="true"],
+.dashboard nav button:hover,
+.dashboard .tools button:hover,
+.dashboard dialog button:hover {
+  background: #c5ef71;
+}
+.dashboard nav button:last-child {
+  margin-left: auto;
+}
+.dashboard article,
+.panels > div,
+.dashboard dialog {
+  border-radius: 15px;
+  border: 1px solid #bdc7bb;
+  background: #fffef8;
+  padding: clamp(16px, 3vw, 30px);
+  margin-bottom: 14px;
+  color: inherit;
+}
+.dashboard dialog button,
+.dashboard label,
+.dashboard label input:not([type="checkbox"]),
+.dashboard label select {
+  display: block;
+  margin-block: 10px;
+}
+.dashboard label input:not([type="checkbox"]),
+.dashboard label select {
+  width: 100%;
+}
+.dashboard dialog::backdrop {
+  background: #102d2877;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 24px 0;
+  background: #163831;
+  color: #fffef8;
+  border-radius: 16px;
+  padding: 24px;
+}
+.metrics b {
+  display: block;
+  font:
+    38px Georgia,
+    serif;
+  color: #c5ef71;
+  margin-top: 8px;
+}
+.dashboard .run div {
+  flex: 1;
+  min-width: 180px;
+}
+.dashboard .run b {
+  font:
+    25px Georgia,
+    serif;
+}
+.dashboard details,
+.usage {
+  border-top: 1px solid #d5dfd3;
+  padding: 16px 0;
+}
+.dashboard summary {
+  cursor: pointer;
+  line-height: 1.6;
+}
+.dashboard summary small {
+  color: #90401e;
+  margin-right: 10px;
+}
+.dashboard a {
+  color: inherit;
+}
+.dashboard .warning {
+  padding: 14px;
+  background: #ffe4c7;
+  border-radius: 9px;
+}
+.dashboard pre {
+  white-space: pre-wrap;
+}
+.dashboard .tools {
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+.panels {
+  align-items: flex-start;
+}
+.panels > div {
+  flex: 1;
+  min-width: min(260px, 80%);
+}
+.panels button {
+  margin: 8px 6px 20px 0;
+}
+.usage > * {
+  flex: 1;
+  min-width: 130px;
+}
+.usage meter {
+  display: block;
+  width: 100%;
+  height: 22px;
+}
+@media (max-width: 620px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .dashboard nav button {
+    padding: 9px;
+  }
+  .dashboard .tools {
+    gap: 4px;
+  }
+  .dashboard .tools button {
+    padding: 8px;
+  }
+}
