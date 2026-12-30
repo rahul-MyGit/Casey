@@ -1,7 +1,9 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { GitHubProvider } from "@casey/github";
 import { createTransport, OutboxService } from "@casey/queue";
+import { prepareRun } from "@casey/review-engine";
 import { config, handleError } from "@casey/runtime";
 import { openStorage } from "@casey/storage";
 import express from "express";
@@ -209,3 +211,55 @@ test("a worker crash and empty Redis restart recover the same durable job", asyn
         docker("rm", "-f", container);
     }
 }, 45000);
+
+test("paginated patches use the pinned policy and only persist coverage for the current run", async () => {
+    const id = crypto.randomUUID();
+    expect(await send(id, pull("opened", "a", 11))).toBe(202);
+    const work = await outbox.begin(id);
+    if (!work) throw new Error("Expected active work");
+    const client = new GitHubProvider({
+        GITHUB_APP_ID: "44",
+        GITHUB_PRIVATE_KEY: "fixture",
+    }).installationClient("43");
+    const api = await client;
+    const target = { owner: "test", repo: "demo", pull_number: 11 };
+    const file = {
+        filename: "file.ts",
+        status: "modified",
+        changes: 1,
+        additions: 1,
+        deletions: 0,
+        patch: "@@ -0,0 +1 @@\n+const value = 42",
+    };
+    const files = spyOn(api, "paginate").mockResolvedValue([
+        file,
+        { ...file, filename: "ignore.ts" },
+    ]);
+    const get = spyOn(api, "request");
+    const current = {
+        head: { sha: work.head },
+        base: { sha: work.base },
+        state: "open",
+        changed_files: 2,
+        title: "Fixture",
+        user: { login: "test" },
+    };
+    const reply = (data: unknown) => ({ url: "", status: 200, headers: {}, data });
+    get.mockResolvedValueOnce(reply(current)).mockResolvedValueOnce(
+        reply({
+            size: 32,
+            content: Buffer.from('{"exclusions":["ignore.ts"]}').toString("base64"),
+        }),
+    );
+    const input = await prepareRun(storage, api, target, work);
+    expect(input?.chunks.map((c) => c.path)).toEqual(["file.ts"]);
+    expect(files.mock.calls[0]?.[1]).toMatchObject({ per_page: 100 });
+    const { rows } = await storage.pool.query('SELECT coverage FROM "ReviewRun" WHERE id=$1', [id]);
+    expect(JSON.parse(rows[0].coverage).skipped).toEqual([
+        { path: "ignore.ts", reason: "excluded" },
+    ]);
+    expect(rows[0].coverage).not.toContain("const value");
+    get.mockResolvedValueOnce(reply({ ...current, state: "closed" }));
+    expect(await prepareRun(storage, api, target, work)).toBeNull();
+    await outbox.finish(id, { status: "skipped", reason: "fixture" });
+});

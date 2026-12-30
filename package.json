@@ -32,6 +32,7 @@
     "@casey/storage": "workspace:*",
     "express": "5.3.0",
     "@types/express": "^5",
-    "@casey/queue": "workspace:*"
+    "@casey/queue": "workspace:*",
+    "@casey/review-engine": "workspace:*"
   }
 }
