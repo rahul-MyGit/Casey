@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { GitHubProvider } from "@casey/github";
 import { createTransport, OutboxService } from "@casey/queue";
-import { prepareRun, reviewRun } from "@casey/review-engine";
+import { executeReview, prepareRun, reviewRun } from "@casey/review-engine";
 import { config, handleError } from "@casey/runtime";
 import { openStorage } from "@casey/storage";
 import express from "express";
@@ -290,6 +290,43 @@ test("paginated patches use the pinned policy and only persist coverage for the 
         const report = await reviewRun(storage, api, target, work, false);
         expect(report).toMatchObject({ analysis: { score: 100 } });
         expect(await reviewRun(storage, api, target, work, false)).toEqual(report);
+        const slug = process.env.GITHUB_APP_SLUG;
+        process.env.GITHUB_APP_SLUG = "fixture";
+        let conclusion = "";
+        const publisher = {
+            paginate: async () => [],
+            rest: {
+                checks: {
+                    create: async () => reply({ id: 23 }),
+                    update: async (input: { conclusion: string }) => {
+                        conclusion = input.conclusion;
+                    },
+                },
+                issues: { createComment: async () => reply({ id: 42 }) },
+                pulls: {
+                    get: async () =>
+                        reply({
+                            ...current,
+                            base: { ...current.base, repo: { id: Number(work.repositoryId) } },
+                        }),
+                },
+            },
+        } as unknown as typeof api;
+        try {
+            expect((await executeReview(storage, publisher, target, work, false)).status).toBe(
+                "published",
+            );
+            expect(conclusion).toBe("neutral");
+            expect(
+                JSON.parse(
+                    (await storage.pool.query('SELECT receipt FROM "ReviewRun" WHERE id=$1', [id]))
+                        .rows[0].receipt,
+                ),
+            ).toEqual({ summary: 42, threads: [] });
+        } finally {
+            if (slug === undefined) delete process.env.GITHUB_APP_SLUG;
+            else process.env.GITHUB_APP_SLUG = slug;
+        }
         expect(start).toHaveBeenCalledTimes(1);
         expect(
             (await storage.pool.query('SELECT settled FROM "Credit" WHERE "runId"=$1', [id]))
