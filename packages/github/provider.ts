@@ -146,3 +146,6 @@ export class GitHubProvider implements Provider {
     }
 }
 export type InstallationClient = Awaited<ReturnType<GitHubProvider["installationClient"]>>;
+export function userClient(token: string): Octokit {
+    return new Client({ auth: token });
+}

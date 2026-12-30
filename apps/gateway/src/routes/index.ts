@@ -2,6 +2,7 @@ import { ApiResponse, CustomError } from "@casey/runtime";
 import { Router } from "express";
 import type { AuthService } from "../service/auth.service";
 import { authRoutes } from "./auth.routes";
+import { dashboardRoutes } from "./dashboard.routes";
 import { repositoryRoutes } from "./repository.routes";
 
 export function routes(auth?: AuthService) {
@@ -23,5 +24,6 @@ export function routes(auth?: AuthService) {
     }
     router.use("/auth", authRoutes(auth));
     router.use("/repositories", repositoryRoutes(auth));
+    router.use("/dashboard", dashboardRoutes(auth));
     return router;
 }
