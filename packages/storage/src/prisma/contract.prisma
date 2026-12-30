@@ -69,6 +69,7 @@ model OutboxEvent {
 }
 
 model ReviewRun {
+    receipt String?
     analysis String?
     coverage     String?
     title        String?
