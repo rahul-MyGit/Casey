@@ -60,7 +60,7 @@ export function githubPublisher(
     api: InstallationClient,
     target: Target,
     run: Revision,
-    active: () => Promise<boolean>,
+    active: (draft: boolean) => Promise<boolean>,
 ): Publisher {
     const { owner, repo, pull_number: issue_number } = target;
     return {
@@ -71,7 +71,7 @@ export function githubPublisher(
                 data.head.sha === run.head &&
                 data.base.sha === run.base &&
                 String(data.base.repo.id) === run.repositoryId &&
-                (await active())
+                (await active(Boolean(data.draft)))
             );
         },
         async list() {
