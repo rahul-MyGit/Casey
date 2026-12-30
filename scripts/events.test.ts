@@ -3,11 +3,12 @@ import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { GitHubProvider } from "@casey/github";
 import { createTransport, OutboxService } from "@casey/queue";
-import { prepareRun } from "@casey/review-engine";
+import { prepareRun, reviewRun } from "@casey/review-engine";
 import { config, handleError } from "@casey/runtime";
 import { openStorage } from "@casey/storage";
 import express from "express";
 import { routes } from "../apps/intake/src/routes";
+import { Billing } from "../packages/ai";
 
 const url = new URL(config("runner", process.env).DATABASE_URL);
 if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.pathname !== "/casey")
@@ -15,7 +16,15 @@ if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.pathname !== "/cas
 const schema = `events_${crypto.randomUUID().replaceAll("-", "")}`;
 const admin = openStorage(url.href);
 await admin.pool.query(`CREATE SCHEMA ${schema}`);
-for (const table of ["WebhookDelivery", "OutboxEvent", "ReviewRun"]) {
+for (const table of [
+    "WebhookDelivery",
+    "OutboxEvent",
+    "ReviewRun",
+    "ReviewSetting",
+    "AiKey",
+    "Credit",
+    "ModelCall",
+]) {
     await admin.pool.query(
         `CREATE TABLE ${schema}."${table}" (LIKE public."${table}" INCLUDING ALL)`,
     );
@@ -259,6 +268,36 @@ test("paginated patches use the pinned policy and only persist coverage for the 
         { path: "ignore.ts", reason: "excluded" },
     ]);
     expect(rows[0].coverage).not.toContain("const value");
+
+    expect(await reviewRun(storage, api, target, work, false)).toMatchObject({
+        reason: "reviews_disabled",
+    });
+    await storage.pool.query(
+        'INSERT INTO "ReviewSetting" ("repositoryId","installationId","userId",enabled,drafts,confidence,gifs) VALUES ($1,$2,$3,true,false,0.75,false)',
+        [work.repositoryId, work.installationId, id],
+    );
+    get.mockResolvedValueOnce(reply(current)).mockResolvedValueOnce(
+        reply({ size: 2, content: "e30=" }),
+    );
+    const start = spyOn(Billing.prototype, "start").mockImplementation(async function (
+        this: Billing,
+        runId: string,
+    ) {
+        await this.reserve(runId);
+        return async () => ({ summary: "No defect", findings: [] });
+    });
+    try {
+        const report = await reviewRun(storage, api, target, work, false);
+        expect(report).toMatchObject({ analysis: { score: 100 } });
+        expect(await reviewRun(storage, api, target, work, false)).toEqual(report);
+        expect(start).toHaveBeenCalledTimes(1);
+        expect(
+            (await storage.pool.query('SELECT settled FROM "Credit" WHERE "runId"=$1', [id]))
+                .rows[0].settled,
+        ).toBe(true);
+    } finally {
+        start.mockRestore();
+    }
     get.mockResolvedValueOnce(reply({ ...current, state: "closed" }));
     expect(await prepareRun(storage, api, target, work)).toBeNull();
     await outbox.finish(id, { status: "skipped", reason: "fixture" });

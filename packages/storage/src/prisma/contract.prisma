@@ -69,6 +69,7 @@ model OutboxEvent {
 }
 
 model ReviewRun {
+    analysis String?
     coverage     String?
     title        String?
     author       String?
@@ -115,4 +116,14 @@ model ModelCall {
     latency Int
     createdAt DateTime @default(now())
     @@index([userId, createdAt])
+}
+
+model ReviewSetting {
+    repositoryId String @id
+    installationId String
+    userId String
+    enabled Boolean
+    drafts Boolean
+    confidence Float
+    gifs Boolean
 }
