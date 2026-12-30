@@ -6,7 +6,8 @@
   "dependencies": {
     "@casey/github": "workspace:*",
     "@casey/storage": "workspace:*",
-    "zod": "^4.3.6"
+    "zod": "^4.3.6",
+    "@casey/ai": "workspace:*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

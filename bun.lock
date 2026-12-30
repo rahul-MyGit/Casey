@@ -92,6 +92,7 @@
     "packages/review-engine": {
       "name": "@casey/review-engine",
       "dependencies": {
+        "@casey/ai": "workspace:*",
         "@casey/github": "workspace:*",
         "@casey/storage": "workspace:*",
         "zod": "^4.3.6",
