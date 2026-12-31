@@ -1,15 +1,90 @@
-import type { DashboardData, Update } from "./dashboard-data";
-export function Preferences({
-    data,
-    update,
-    id,
-}: {
+import { type FormEvent, useState } from "react";
+import { z } from "zod";
+import { ApiError, api } from "./api";
+import type { DashboardData } from "./dashboard-data";
+
+type PreferencesProps = {
     data: DashboardData;
-    update: Update;
     id: string;
-}) {
+    denyAccess: () => void;
+    onSaved: (patch: Pick<DashboardData, "settings"> | Pick<DashboardData, "account">) => void;
+};
+type SaveState = "idle" | "saving" | "saved" | "error";
+
+export function Preferences({ data, id, denyAccess, onSaved }: PreferencesProps) {
     const { settings: s, account, admin, policy } = data;
     const key = account.key;
+    const [settingsState, setSettingsState] = useState<SaveState>("idle");
+    const [keyState, setKeyState] = useState<SaveState>("idle");
+    const [editing, setEditing] = useState(false);
+    const [confirmRemoval, setConfirmRemoval] = useState(false);
+
+    async function saveSettings(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const settings = {
+            enabled: form.has("enabled"),
+            drafts: form.has("drafts"),
+            gifs: form.has("gifs"),
+            confidence: Number(form.get("confidence")) / 100,
+        };
+        setSettingsState("saving");
+        try {
+            await api(`/dashboard/${id}/settings`, z.literal(true), {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(settings),
+            });
+            onSaved({ settings: { ...settings, sponsor: true } });
+            setSettingsState("saved");
+        } catch (error) {
+            if (error instanceof ApiError && [401, 403].includes(error.status)) return denyAccess();
+            setSettingsState("error");
+        }
+    }
+
+    async function changeKey(form?: FormData) {
+        const input = form
+            ? {
+                  provider: String(form.get("provider")),
+                  model: String(form.get("model")).trim(),
+                  key: String(form.get("key")).trim(),
+              }
+            : null;
+        setKeyState("saving");
+        try {
+            await api(
+                "/dashboard/key",
+                z.literal(true),
+                input
+                    ? {
+                          method: "PUT",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify(input),
+                      }
+                    : { method: "DELETE" },
+            );
+            const saved = input
+                ? { provider: input.provider, model: input.model, suffix: input.key.slice(-4) }
+                : null;
+            onSaved({ account: { ...account, key: saved } });
+            setEditing(false);
+            setConfirmRemoval(false);
+            setKeyState("saved");
+        } catch (error) {
+            if (error instanceof ApiError && [401, 403].includes(error.status)) return denyAccess();
+            setKeyState("error");
+        }
+    }
+    function submitKey(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        void changeKey(new FormData(event.currentTarget));
+    }
+    function cancel() {
+        setKeyState("idle");
+        setEditing(false);
+        setConfirmRemoval(false);
+    }
     return (
         <div className="panels">
             <div>
@@ -19,19 +94,8 @@ export function Preferences({
                         ? "Enabling reviews sends diffs to your provider and makes you the sponsor for this repository, including contributions from forks."
                         : "Only repository administrators can change settings."}
                 </p>
-                <form
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        const form = new FormData(event.currentTarget);
-                        void update(`/${id}/settings`, "PUT", {
-                            enabled: form.has("enabled"),
-                            drafts: form.has("drafts"),
-                            gifs: form.has("gifs"),
-                            confidence: Number(form.get("confidence")) / 100,
-                        });
-                    }}
-                >
-                    <fieldset disabled={!admin}>
+                <form onSubmit={saveSettings} onChange={() => setSettingsState("idle")}>
+                    <fieldset disabled={!admin || settingsState === "saving"}>
                         <label>
                             <input type="checkbox" name="enabled" defaultChecked={s.enabled} />{" "}
                             Automatic reviews
@@ -55,7 +119,15 @@ export function Preferences({
                                 defaultValue={Math.round(s.confidence * 100)}
                             />
                         </label>
-                        <button type="submit">Save settings</button>
+                        <button type="submit">
+                            {settingsState === "saving" ? "Saving…" : "Save settings"}
+                        </button>
+                        {settingsState === "saved" && (
+                            <span role="status">Review settings saved.</span>
+                        )}
+                        {settingsState === "error" && (
+                            <p role="alert">Could not save settings. Please try again.</p>
+                        )}
                     </fieldset>
                 </form>
                 <details>
@@ -66,55 +138,113 @@ export function Preferences({
             </div>
             <div>
                 <h2>Personal key</h2>
-                <p>
-                    {key ? `${key.provider} · ••••${key.suffix}` : "No key saved"} ·{" "}
-                    {account.remaining} of 5 credits left
-                </p>
-                <p>
-                    Your key applies to all reviews you sponsor. Removing it switches to available
-                    platform credits.
-                </p>
-                <form
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        const form = event.currentTarget;
-                        void update("/key", "PUT", Object.fromEntries(new FormData(form)));
-                        form.reset();
-                    }}
-                >
-                    <label>
-                        Provider{" "}
-                        <select name="provider" defaultValue={key?.provider}>
-                            <option value="anthropic">Anthropic</option>
-                            <option value="openrouter">OpenRouter</option>
-                        </select>
-                    </label>
-                    <label>
-                        Model ID{" "}
-                        <input
-                            name="model"
-                            required
-                            defaultValue={key?.model}
-                            placeholder="claude-haiku-4-5"
-                        />
-                    </label>
-                    <label>
-                        API key{" "}
-                        <input
-                            name="key"
-                            type="password"
-                            required
-                            minLength={16}
-                            autoComplete="off"
-                        />
-                    </label>
-                    <button type="submit">{key ? "Rotate key" : "Validate and save"}</button>
-                    {key && (
-                        <button type="button" onClick={() => void update("/key", "DELETE")}>
-                            Remove key
-                        </button>
+                {key ? (
+                    <>
+                        <div className="saved-key" role="status">
+                            <b>1 API key saved</b>
+                            <span>
+                                {key.provider === "anthropic" ? "Anthropic" : "OpenRouter"} · ••••
+                                {key.suffix}
+                            </span>
+                            <code>{key.model}</code>
+                        </div>
+                        <p>
+                            This key covers all reviews you sponsor. You only need to enter it again
+                            to replace it.
+                        </p>
+                    </>
+                ) : (
+                    <>
+                        {keyState === "saved" && <p role="status">API key removed.</p>}
+                        <p>Add one API key for all reviews you sponsor.</p>
+                    </>
+                )}
+                <fieldset disabled={keyState === "saving"}>
+                    {key && !editing ? (
+                        confirmRemoval ? (
+                            <>
+                                <p>
+                                    {account.platform && account.remaining
+                                        ? "Reviews will use your remaining platform credits."
+                                        : "Reviews you sponsor will stop until you add a key."}
+                                </p>
+                                <button type="button" onClick={() => void changeKey()}>
+                                    {keyState === "saving" ? "Removing…" : "Confirm removal"}
+                                </button>
+                                <button className="secondary" type="button" onClick={cancel}>
+                                    Cancel
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setEditing(true);
+                                        setKeyState("idle");
+                                    }}
+                                >
+                                    Replace key
+                                </button>
+                                <button
+                                    className="secondary"
+                                    type="button"
+                                    onClick={() => setConfirmRemoval(true)}
+                                >
+                                    Remove key
+                                </button>
+                            </>
+                        )
+                    ) : (
+                        <form onSubmit={submitKey} onChange={() => setKeyState("idle")}>
+                            <label>
+                                Provider{" "}
+                                <select name="provider" defaultValue={key?.provider}>
+                                    <option value="anthropic">Anthropic</option>
+                                    <option value="openrouter">OpenRouter</option>
+                                </select>
+                            </label>
+                            <label>
+                                Model ID{" "}
+                                <input
+                                    name="model"
+                                    required
+                                    defaultValue={key?.model}
+                                    placeholder="claude-haiku-4-5"
+                                />
+                            </label>
+                            <label>
+                                API key{" "}
+                                <input
+                                    name="key"
+                                    type="password"
+                                    required
+                                    minLength={16}
+                                    autoComplete="off"
+                                />
+                            </label>
+                            <button type="submit">
+                                {keyState === "saving"
+                                    ? "Validating…"
+                                    : key
+                                      ? "Validate and replace"
+                                      : "Validate and save"}
+                            </button>
+                            {key && (
+                                <button className="secondary" type="button" onClick={cancel}>
+                                    Cancel
+                                </button>
+                            )}
+                        </form>
                     )}
-                </form>
+                    {keyState === "error" && (
+                        <p role="alert">
+                            {confirmRemoval
+                                ? "Could not remove the key. Please try again."
+                                : "Could not save the key. Check the provider, model and API key."}
+                        </p>
+                    )}
+                </fieldset>
             </div>
         </div>
     );
