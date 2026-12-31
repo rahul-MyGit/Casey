@@ -51,6 +51,10 @@ export function Dashboard({ id, name, back }: { id: string; name: string; back: 
             });
         return () => controller.abort();
     }, [id, page, days, filter, refresh]);
+    function denyAccess() {
+        setData(undefined);
+        setError("Access denied. Refresh your repositories.");
+    }
     const update: Update = async (path, method, body) => {
         setBusy(true);
         setNotice("");
@@ -60,22 +64,13 @@ export function Dashboard({ id, name, back }: { id: string; name: string; back: 
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(body),
             });
-            if (method === "POST") {
-                setPage(1);
-                setFilter("");
-            }
-            setNotice(method === "POST" ? "Review queued. Refresh for progress." : "Saved.");
+            setPage(1);
+            setFilter("");
+            setNotice("Review queued. Refresh for progress.");
             reload((n) => n + 1);
         } catch (err) {
-            if (err instanceof ApiError && [401, 403].includes(err.status)) {
-                setData(undefined);
-                setError("Access denied. Refresh your repositories.");
-            } else
-                setNotice(
-                    path === "/key"
-                        ? "Key update failed. Check the key, model and server configuration."
-                        : "Could not save. Check permissions and PR status.",
-                );
+            if (err instanceof ApiError && [401, 403].includes(err.status)) denyAccess();
+            else setNotice("Could not queue review. Check permissions and PR status.");
         } finally {
             setBusy(false);
         }
@@ -164,7 +159,14 @@ export function Dashboard({ id, name, back }: { id: string; name: string; back: 
                         </p>
                     )}
                     {tab === "Settings" ? (
-                        <Preferences data={data} id={id} update={update} />
+                        <Preferences
+                            data={data}
+                            id={id}
+                            denyAccess={denyAccess}
+                            onSaved={(patch) =>
+                                setData((current) => (current ? { ...current, ...patch } : current))
+                            }
+                        />
                     ) : tab === "Usage" ? (
                         <Usage data={data} days={days} change={setDays} />
                     ) : (

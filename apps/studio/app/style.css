@@ -390,3 +390,25 @@ button:disabled {
     padding: 8px;
   }
 }
+.saved-key {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  border-radius: 12px;
+  background: #e5f4d6;
+  color: #163831;
+}
+.saved-key b {
+  font-size: 21px;
+}
+.saved-key code {
+  overflow-wrap: anywhere;
+}
+.panels .secondary {
+  background: transparent;
+  color: #193a32;
+  border: 1px solid #abb9ae;
+}
+.panels .secondary:hover {
+  background: #f6f5ed;
+}

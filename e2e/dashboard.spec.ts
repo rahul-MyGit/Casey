@@ -87,6 +87,52 @@ for (const width of [390, 1280]) {
         await expect(page.getByText("500 tokens")).toBeVisible();
         await page.getByRole("navigation").getByText("Settings").click();
         await expect(page.getByLabel("Automatic reviews")).toBeChecked();
+        const drafts = page.getByLabel("Include drafts");
+        const input = page.getByLabel("API key", { exact: true });
+        const saveKey = page.getByRole("button", { name: "Validate and save" });
+        const saveSettings = page.getByRole("button", { name: "Save settings" });
+        const draftKey = "fixture-only-key-4321";
+        let release = () => {};
+        const pending = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        await page.route("**/dashboard/1/settings", async (route) => {
+            await pending;
+            await route.fulfill({ json: { data: true } });
+        });
+        let failKey = true;
+        await page.route("**/dashboard/key", (route) =>
+            failKey ? route.fulfill({ status: 422 }) : route.fulfill({ json: { data: true } }),
+        );
+        await page.getByLabel("Model ID").fill("claude-haiku-4-5");
+        await input.fill(draftKey);
+        await saveSettings.click();
+        await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
+        await expect(saveKey).toBeEnabled();
+        await expect(input).toBeEditable();
+        release();
+        await expect(page.getByText("Review settings saved.")).toBeVisible();
+        await expect(input).toHaveValue(draftKey);
+        await drafts.check();
+        await saveKey.click();
+        await expect(page.getByText(/Could not save the key/)).toBeVisible();
+        await expect(input).toHaveValue(draftKey);
+        failKey = false;
+        await saveKey.click();
+        await expect(page.getByText("1 API key saved")).toBeVisible();
+        await expect(page.getByText("Anthropic · ••••4321")).toBeVisible();
+        await expect(page.getByText("claude-haiku-4-5")).toBeVisible();
+        await expect(input).toHaveCount(0);
+        await expect(drafts).toBeChecked();
+        await page.getByRole("button", { name: "Replace key" }).click();
+        await expect(input).toHaveValue("");
+        await input.fill("fixture-replacement-5678");
+        await page.getByRole("button", { name: "Cancel" }).click();
+        await expect(input).toHaveCount(0);
+        await page.getByRole("button", { name: "Remove key" }).click();
+        await page.getByRole("button", { name: "Confirm removal" }).click();
+        await expect(input).toHaveValue("");
+        await expect(drafts).toBeChecked();
         revoked = true;
         await page.getByRole("button", { name: "Refresh", exact: true }).click();
         await expect(page.getByRole("main").getByRole("alert")).toContainText("Access revoked");
