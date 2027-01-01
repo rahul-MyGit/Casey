@@ -22,6 +22,10 @@ strong {
   font-size: 32px;
   letter-spacing: -2px;
 }
+header > strong {
+  cursor: default;
+  user-select: none;
+}
 strong span {
   display: inline-block;
   background: #c5ef71;
