@@ -91,6 +91,7 @@ model AiKey {
     userId String @id
     provider String
     model String
+    complexModel String?
     suffix String
     encrypted String
 }

@@ -61,12 +61,27 @@ export function History({
                                     <h3>{title || `Pull request #${number}`}</h3>
                                 </div>
                                 <em data-up={status === "published"}>{status}</em>
-                                <b>{analysis ? `${analysis.score}/100` : "—"}</b>
+                                <b>
+                                    {analysis?.partial
+                                        ? "Score withheld"
+                                        : analysis?.score != null
+                                          ? `${analysis.score}/100`
+                                          : "—"}
+                                </b>
                             </div>
                             {reason && status !== "published" && (
                                 <small>{reason.replaceAll("_", " ")}</small>
                             )}
                             <p>{analysis?.summary}</p>
+                            {analysis?.rejected &&
+                                Object.values(analysis.rejected).some(Boolean) && (
+                                    <p>
+                                        Filtered out · {analysis.rejected.invalidAnchor} off-diff ·{" "}
+                                        {analysis.rejected.lowConfidence} below confidence threshold
+                                        · {analysis.rejected.duplicate} duplicates ·{" "}
+                                        {analysis.rejected.unverified ?? 0} unconfirmed
+                                    </p>
+                                )}
                             {issues.map((x) => (
                                 <details key={x.fingerprint + x.line}>
                                     <summary>

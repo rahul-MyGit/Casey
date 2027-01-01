@@ -96,6 +96,7 @@
     "packages/review-engine": {
       "name": "@casey/review-engine",
       "dependencies": {
+        "@babel/parser": "7.29.21",
         "@casey/ai": "workspace:*",
         "@casey/github": "workspace:*",
         "@casey/storage": "workspace:*",

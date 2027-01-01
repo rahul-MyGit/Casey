@@ -215,9 +215,12 @@ test("five concurrent credits, idempotent settlement and encrypted rotation", as
         await billing.finish(other, false);
         expect((await billing.account()).remaining).toBe(1);
         for (const key of ["mock-key-for-test-1234", "mock-key-for-test-5678"]) {
-            await billing.save({ key, model: "test", provider: "openrouter" }, async () =>
-                Response.json({}),
+            const complexModel = key.endsWith("5678") ? "strong" : undefined;
+            await billing.save(
+                { key, complexModel, model: "test", provider: "openrouter" },
+                async () => Response.json({}),
             );
+            expect((await billing.account()).key?.complexModel).toBe(complexModel ?? null);
             expect((await billing.account()).key?.suffix).toBe(key.slice(-4));
             expect(
                 JSON.stringify(

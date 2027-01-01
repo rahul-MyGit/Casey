@@ -8,6 +8,14 @@ function secret() {
     return value;
 }
 
+function keyMetadata(
+    user: string,
+    config: { provider: string; model: string; complexModel?: string | null },
+) {
+    const fields = [user, config.provider, config.model];
+    if (config.complexModel) fields.push(config.complexModel);
+    return Buffer.from(JSON.stringify(fields));
+}
 export class Billing {
     constructor(
         private storage: Storage,
@@ -17,8 +25,14 @@ export class Billing {
         const config = credential.parse(input);
         const iv = randomBytes(12);
         const cipher = createCipheriv("aes-256-gcm", secret(), iv);
-        cipher.setAAD(Buffer.from(JSON.stringify([this.user, config.provider, config.model])));
+        cipher.setAAD(keyMetadata(this.user, config));
         await validateKey(config, http);
+        if (
+            config.provider === "anthropic" &&
+            config.complexModel &&
+            config.complexModel !== config.model
+        )
+            await validateKey({ ...config, model: config.complexModel }, http);
         const encrypted = Buffer.concat([
             iv,
             cipher.update(config.key, "utf8"),
@@ -26,8 +40,15 @@ export class Billing {
             cipher.getAuthTag(),
         ]).toString("base64");
         await this.storage.pool.query(
-            'INSERT INTO "AiKey" ("userId",provider,model,suffix,encrypted) VALUES ($1,$2,$3,$4,$5) ON CONFLICT ("userId") DO UPDATE SET provider=$2,model=$3,suffix=$4,encrypted=$5',
-            [this.user, config.provider, config.model, config.key.slice(-4), encrypted],
+            'INSERT INTO "AiKey" ("userId",provider,model,suffix,encrypted,"complexModel") VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT ("userId") DO UPDATE SET provider=$2,model=$3,suffix=$4,encrypted=$5,"complexModel"=$6',
+            [
+                this.user,
+                config.provider,
+                config.model,
+                config.key.slice(-4),
+                encrypted,
+                config.complexModel ?? null,
+            ],
         );
     }
     async remove() {
@@ -36,9 +57,14 @@ export class Billing {
     async account() {
         const { rows } = await this.storage.pool.query<{
             remaining: number;
-            key: { provider: string; model: string; suffix: string } | null;
+            key: {
+                provider: string;
+                model: string;
+                complexModel: string | null;
+                suffix: string;
+            } | null;
         }>(
-            `SELECT 5-count(*)::int AS remaining,(SELECT json_build_object('provider',provider,'model',model,'suffix',suffix) FROM "AiKey" WHERE "userId"=$1) AS key FROM "Credit" WHERE "userId"=$1 AND (settled OR "createdAt">now()-interval '1 hour')`,
+            `SELECT 5-count(*)::int AS remaining,(SELECT json_build_object('provider',provider,'model',model,'complexModel',"complexModel",'suffix',suffix) FROM "AiKey" WHERE "userId"=$1) AS key FROM "Credit" WHERE "userId"=$1 AND (settled OR "createdAt">now()-interval '1 hour')`,
             [this.user],
         );
         return { ...rows[0], platform: Boolean(process.env.ANTHROPIC_API_KEY) };
@@ -72,22 +98,26 @@ export class Billing {
             [run, this.user],
         );
     }
-    async start(run: string) {
+    async start(run: string, beforeAttempt?: () => Promise<void>) {
         const {
             rows: [saved],
         } = await this.storage.pool.query<{
             encrypted: string;
             model: string;
+            complexModel: string | null;
             provider: Credential["provider"];
-        }>('SELECT encrypted,model,provider FROM "AiKey" WHERE "userId"=$1', [this.user]);
+        }>('SELECT encrypted,model,"complexModel",provider FROM "AiKey" WHERE "userId"=$1', [
+            this.user,
+        ]);
         let config: Credential;
         if (saved) {
             const data = Buffer.from(saved.encrypted, "base64");
             const cipher = createDecipheriv("aes-256-gcm", secret(), data.subarray(0, 12));
-            cipher.setAAD(Buffer.from(JSON.stringify([this.user, saved.provider, saved.model])));
+            cipher.setAAD(keyMetadata(this.user, saved));
             cipher.setAuthTag(data.subarray(-16));
             config = credential.parse({
                 ...saved,
+                complexModel: saved.complexModel ?? undefined,
                 key: Buffer.concat([
                     cipher.update(data.subarray(12, -16)),
                     cipher.final(),
@@ -99,23 +129,28 @@ export class Billing {
             config = { key, provider: "anthropic", model: "claude-haiku-4-5" };
             await this.reserve(run);
         }
-        return completion(config, async (usage, op) => {
-            await this.storage.pool.query(
-                'INSERT INTO "ModelCall" (id,"runId","userId",provider,model,operation,input,output,cost,status,latency) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-                [
-                    randomUUID(),
-                    run,
-                    this.user,
-                    config.provider,
-                    config.model,
-                    op,
-                    usage.input,
-                    usage.output,
-                    usage.cost,
-                    usage.status,
-                    usage.latency,
-                ],
-            );
-        });
+        return completion(
+            config,
+            async (usage, op, model) => {
+                await this.storage.pool.query(
+                    'INSERT INTO "ModelCall" (id,"runId","userId",provider,model,operation,input,output,cost,status,latency) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+                    [
+                        randomUUID(),
+                        run,
+                        this.user,
+                        config.provider,
+                        model,
+                        op,
+                        usage.input,
+                        usage.output,
+                        usage.cost,
+                        usage.status,
+                        usage.latency,
+                    ],
+                );
+            },
+            fetch,
+            beforeAttempt,
+        );
     }
 }

@@ -21,7 +21,22 @@ const review = z.object({
     reason: text.nullable(),
     head: text,
     receivedAt: text,
-    analysis: z.object({ summary: text, score: count, findings: finding.array() }).nullable(),
+    analysis: z
+        .object({
+            summary: text,
+            score: count.nullable(),
+            partial: flag.optional(),
+            rejected: z
+                .object({
+                    invalidAnchor: count,
+                    lowConfidence: count,
+                    unverified: count.optional(),
+                    duplicate: count,
+                })
+                .optional(),
+            findings: finding.array(),
+        })
+        .nullable(),
     coverage: z
         .object({
             total: count,
@@ -39,7 +54,9 @@ export const dashboard = z.object({
     account: z.object({
         platform: flag,
         remaining: count,
-        key: z.object({ suffix: text, model: text, provider: text }).nullable(),
+        key: z
+            .object({ suffix: text, complexModel: text.nullish(), model: text, provider: text })
+            .nullable(),
     }),
     settings: z.object({
         enabled: flag,

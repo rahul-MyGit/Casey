@@ -55,7 +55,20 @@ export async function reviewRun(
     const billing = new Billing(storage, row.userId);
     let saved = false;
     try {
-        const analysis = await analyze(input, await billing.start(run.id), row.confidence);
+        const analysis = await analyze(
+            input,
+            await billing.start(run.id, async () => {
+                const active = await storage.pool.query(
+                    `SELECT 1 FROM "ReviewSetting" s JOIN "ReviewRun" r USING ("repositoryId")
+ JOIN "OutboxEvent" o ON r.id=o.id WHERE r.id=$1 AND s."installationId"=$2 AND r.status='running'
+ AND o.attempts=$3 AND s.enabled AND (s.drafts OR NOT $4) AND s."userId"=$5 AND r.analysis IS NULL`,
+                    [run.id, run.installationId, run.attempts, draft, row.userId],
+                );
+                if (!active.rowCount) throw new ProviderError("review_inactive");
+            }),
+            row.confidence,
+            input.context,
+        );
         const result = await storage.pool.query(
             `WITH saved AS (UPDATE "ReviewRun" r SET analysis=$2 WHERE id=$1 AND status='running' AND analysis IS NULL
  AND EXISTS (SELECT 1 FROM "OutboxEvent" WHERE id=$1 AND attempts=$4)

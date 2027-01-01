@@ -10,6 +10,7 @@ const report: Report = {
         inputHash: "hash",
         summary: "@everyone",
         partial: false,
+        rejected: { invalidAnchor: 0, lowConfidence: 0, duplicate: 0, unverified: 0 },
         score: 90,
         type: "mixed",
         findings: [
@@ -76,4 +77,15 @@ test("rejected inline anchors fall back to summary", async () => {
     };
     expect((await publish(remote, report, "casey", "url", async () => {})).status).toBe("partial");
     expect(summary).toContain("file.ts L2");
+});
+
+test("historical partial reviews never publish a perfect score", async () => {
+    const { summary } = await import("./publish");
+    const body = summary(
+        { ...report, analysis: { ...report.analysis, partial: true, score: 100 } },
+        "url",
+        [],
+    );
+    expect(body).toContain("Score withheld");
+    expect(body).not.toContain("100/100");
 });

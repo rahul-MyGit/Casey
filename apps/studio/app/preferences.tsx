@@ -47,6 +47,7 @@ export function Preferences({ data, id, denyAccess, onSaved }: PreferencesProps)
         const input = form
             ? {
                   provider: String(form.get("provider")),
+                  complexModel: String(form.get("complexModel") ?? "").trim() || undefined,
                   model: String(form.get("model")).trim(),
                   key: String(form.get("key")).trim(),
               }
@@ -65,7 +66,12 @@ export function Preferences({ data, id, denyAccess, onSaved }: PreferencesProps)
                     : { method: "DELETE" },
             );
             const saved = input
-                ? { provider: input.provider, model: input.model, suffix: input.key.slice(-4) }
+                ? {
+                      provider: input.provider,
+                      model: input.model,
+                      complexModel: input.complexModel,
+                      suffix: input.key.slice(-4),
+                  }
                 : null;
             onSaved({ account: { ...account, key: saved } });
             setEditing(false);
@@ -91,7 +97,7 @@ export function Preferences({ data, id, denyAccess, onSaved }: PreferencesProps)
                 <h2>Review settings</h2>
                 <p>
                     {admin
-                        ? "Enabling reviews sends diffs to your provider and makes you the sponsor for this repository, including contributions from forks."
+                        ? "Enabling reviews sends diffs and nearby source code to your provider and makes you the sponsor for this repository, including contributions from forks."
                         : "Only repository administrators can change settings."}
                 </p>
                 <form onSubmit={saveSettings} onChange={() => setSettingsState("idle")}>
@@ -147,6 +153,11 @@ export function Preferences({ data, id, denyAccess, onSaved }: PreferencesProps)
                                 {key.suffix}
                             </span>
                             <code>{key.model}</code>
+                            {key.complexModel && (
+                                <span>
+                                    Complex reviews · <code>{key.complexModel}</code>
+                                </span>
+                            )}
                         </div>
                         <p>
                             This key covers all reviews you sponsor. You only need to enter it again
@@ -212,6 +223,14 @@ export function Preferences({ data, id, denyAccess, onSaved }: PreferencesProps)
                                     defaultValue={key?.model}
                                     placeholder="claude-haiku-4-5"
                                 />
+                            </label>
+                            <label>
+                                Complex model ID (optional)
+                                <input name="complexModel" defaultValue={key?.complexModel ?? ""} />
+                                <small>
+                                    Used for review and verification across 5+ eligible files or
+                                    multiple batches. A stronger model may cost more.
+                                </small>
                             </label>
                             <label>
                                 API key{" "}

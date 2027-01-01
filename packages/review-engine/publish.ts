@@ -26,22 +26,29 @@ export function summary(report: Report, link: string, fallback: Finding[], gif?:
     );
     return [
         marker,
-        `## Casey · ${a.score}/100${a.partial ? " · Incomplete coverage" : ""}`,
+        a.partial || a.score === null
+            ? "## Casey · Incomplete review · Score withheld"
+            : `## Casey · ${a.score}/100`,
         counts.join(" · "),
         safe(a.summary),
-        `${c.reviewable} of ${c.total} files reviewed · ${c.skipped.length} omissions`,
+        `${c.reviewable} of ${c.total} files included · ${c.skipped.length} omissions`,
         c.warning,
-        ...fallback.map(
-            (x) =>
-                "- " +
-                safe(x.path).slice(0, 200) +
-                " L" +
-                x.line +
-                " — " +
-                safe(x.problem).slice(0, 500) +
-                " → " +
-                safe(x.fix).slice(0, 500),
-        ),
+        fallback.length > 30
+            ? "Showing the first 30 fallback findings. See the full review below."
+            : null,
+        ...fallback
+            .slice(0, 30)
+            .map(
+                (x) =>
+                    "- " +
+                    safe(x.path).slice(0, 200) +
+                    " L" +
+                    x.line +
+                    " — " +
+                    safe(x.problem).slice(0, 500) +
+                    " → " +
+                    safe(x.fix).slice(0, 500),
+            ),
         `[View review and coverage](${link})`,
         gif ? `![Review complete](${gif})` : null,
     ]

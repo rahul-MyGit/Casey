@@ -4,10 +4,11 @@
   "type": "module",
   "exports": "./index.ts",
   "dependencies": {
+    "@babel/parser": "7.29.21",
+    "@casey/ai": "workspace:*",
     "@casey/github": "workspace:*",
     "@casey/storage": "workspace:*",
-    "zod": "^4.3.6",
-    "@casey/ai": "workspace:*"
+    "zod": "^4.3.6"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
