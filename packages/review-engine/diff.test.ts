@@ -27,7 +27,7 @@ test("only right-side additions can be anchored", () => {
     expect(skipReason({ ...file, patch: undefined })).toContain("missing");
     expect(skipReason({ ...file, filename: "bun.lock" })).toBe("lockfile");
 });
-test("coverage includes excluded renames, budget skips and truncated API lists", () => {
+test("coverage includes excluded renames, oversized lines and truncated API lists", () => {
     const policy = {
         rules: {
             code_style: [],
@@ -40,9 +40,13 @@ test("coverage includes excluded renames, budget skips and truncated API lists",
     };
     expect(prepare([file], 1, policy).coverage.skipped[0]?.reason).toBe("excluded");
     policy.rules.exclusions = [];
-    const plan = prepare([file], 2, policy, 100);
+    const plan = prepare(
+        [{ ...file, patch: file.patch.replace("+last", "+" + "a".repeat(13000)) }],
+        2,
+        policy,
+    );
     expect(plan.chunks.length).toBe(1);
-    expect(plan.coverage.skipped.map((s) => s.reason)).toContain("budget");
+    expect(plan.coverage.skipped.map((s) => s.reason)).toContain("oversized line");
     expect(plan.coverage.skipped.at(-1)?.reason).toContain("omitted");
 });
 test("policy is fetched from the trusted base even if the PR edits it", async () => {

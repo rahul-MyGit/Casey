@@ -46,7 +46,6 @@ export function prepare(
     files: FileChange[],
     total: number,
     policy: Awaited<ReturnType<typeof policyAt>>,
-    budget = 120000,
     limit = 12000,
 ) {
     const chunks: Chunk[] = [];
@@ -81,21 +80,21 @@ export function prepare(
                     chunk = { path, lines: [] };
                     size = overhead;
                 }
-                const charge = cost + (chunk.lines.length ? 0 : overhead);
-                if (size + cost > limit || budget < charge || chunks.length >= 20) {
+
+                if (size + cost > limit) {
                     const n = row.line ?? row.old ?? 0;
                     const last = skipped.at(-1);
                     if (
                         last?.path === path &&
-                        last.reason === "budget" &&
+                        last.reason === "oversized line" &&
                         last.to !== undefined &&
                         last.to + 1 === n
                     )
                         last.to = n;
-                    else skipped.push({ path, reason: "budget", from: n, to: n });
+                    else skipped.push({ path, reason: "oversized line", from: n, to: n });
                     continue;
                 }
-                budget -= charge;
+
                 size += cost;
                 chunk.lines.push(row);
             }

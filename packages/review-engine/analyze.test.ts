@@ -62,3 +62,26 @@ test("malformed output or wholly invalid anchors cannot pass", async () => {
     for (const output of [{}, { summary: "bad", findings: [{ ...issue, line: 19 }] }])
         await expect(analyze(input, async () => output)).rejects.toThrow();
 });
+
+test("every eligible chunk reaches exactly one review request", async () => {
+    const chunks = Array.from({ length: 45 }, (_, i) => ({
+        path: i + ".ts",
+        lines: [{ kind: "+", text: "x".repeat(4000), old: null, line: 1 }],
+    }));
+    const paths: string[] = [];
+    const result = await analyze({ ...input, chunks }, async (prompt) => {
+        if (prompt.operation === "classify") return { type: "mixed" };
+        const group = JSON.parse(prompt.input).chunks as typeof chunks;
+        expect(group.length).toBeLessThanOrEqual(20);
+        expect(Buffer.byteLength(JSON.stringify(group))).toBeLessThanOrEqual(60000);
+        paths.push(...group.map((c) => c.path));
+        return {
+            summary: "Reviewed",
+            findings: group.some((c) => c.path === "44.ts")
+                ? [{ ...issue, path: "44.ts", line: 1 }]
+                : [],
+        };
+    });
+    expect(paths).toEqual(chunks.map((c) => c.path));
+    expect(result.findings[0]?.path).toBe("44.ts");
+});

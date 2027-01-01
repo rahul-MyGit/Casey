@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import type { Complete } from "@casey/ai";
 import { z } from "zod";
+import type { Chunk } from "./diff";
 import type { prepare } from "./policy";
-export const version = "review-v1";
+export const version = "review-v1.1";
 const classification = z.object({ type: z.enum(["feature", "bug fix", "refactor", "mixed"]) });
 const text = z.string().trim().min(1).max(800);
 const issue = z.object({
@@ -25,6 +26,21 @@ export type Context = (paths: string[]) => Promise<string>;
 function hash(value: string) {
     return createHash("sha256").update(value).digest("hex");
 }
+export function* reviewBatches(chunks: Chunk[]) {
+    let batch: Chunk[] = [];
+    let bytes = 2;
+    for (const chunk of chunks) {
+        const size = Buffer.byteLength(JSON.stringify(chunk)) + 1;
+        if (batch.length && (batch.length >= 20 || bytes + size > 60000)) {
+            yield batch;
+            batch = [];
+            bytes = 2;
+        }
+        batch.push(chunk);
+        bytes += size;
+    }
+    if (batch.length) yield batch;
+}
 export async function analyze(
     input: ReturnType<typeof prepare>,
     complete: Complete,
@@ -33,8 +49,6 @@ export async function analyze(
 ) {
     const { chunks, rules, coverage } = input;
     if (!chunks.length) throw new Error("empty_review");
-    const extra = (await context?.(chunks.map((chunk) => chunk.path)))?.slice(0, 5000);
-    const payload = JSON.stringify({ rules, chunks, context: extra });
     let type: string = "generic";
     try {
         type = classification.parse(
@@ -58,33 +72,49 @@ export async function analyze(
             " change using the supplied base branch rules. Only report evidenced regressions on added (+) lines. Use an empty findings array for clean changes. Check correctness, security, performance, quality and maintainability.",
         JSON.stringify(z.toJSONSchema(response)),
     ].join("\n");
-    const result = response.parse(
-        await complete({ operation: "review", system, input: payload, maxTokens: 4096 }),
-    );
     const unique = new Map<string, Finding>();
+    const summaries: string[] = [];
+    const digest = createHash("sha256").update(system).update(String(threshold));
     let rejected = 0;
-    for (const finding of result.findings) {
-        const { path, line, category, confidence, problem } = finding;
-        const chunk = chunks.find(
-            (c) => c.path === path && c.lines.some((row) => row.line === line && row.kind === "+"),
+    for (const batch of reviewBatches(chunks)) {
+        const extra = (await context?.(batch.map((chunk) => chunk.path)))?.slice(0, 5000);
+        const payload = JSON.stringify({ rules, chunks: batch, context: extra });
+        digest.update(payload);
+        const result = response.parse(
+            await complete({ operation: "review", system, input: payload, maxTokens: 4096 }),
         );
-        if (!chunk) {
-            rejected++;
-            continue;
+        summaries.push(result.summary);
+        let invalid = 0;
+        for (const finding of result.findings) {
+            const { path, line, category, confidence, problem } = finding;
+            const chunk = batch.find(
+                (c) =>
+                    c.path === path && c.lines.some((row) => row.line === line && row.kind === "+"),
+            );
+            if (!chunk) {
+                invalid++;
+                continue;
+            }
+            if (confidence < threshold) continue;
+            const index = chunk.lines.findIndex((row) => row.line === line);
+            const nearby = chunk.lines
+                .slice(Math.max(index - 1, 0), index + 2)
+                .map((row) => row.text.trim());
+            const fingerprint = hash(
+                JSON.stringify([
+                    path,
+                    category,
+                    problem.toLowerCase().replace(/\W+/g, " "),
+                    nearby,
+                ]),
+            );
+            const key = JSON.stringify([path, line, category]);
+            if ((unique.get(key)?.confidence ?? -1) < confidence)
+                unique.set(key, { ...finding, fingerprint });
         }
-        if (confidence < threshold) continue;
-        const index = chunk.lines.findIndex((row) => row.line === line);
-        const nearby = chunk.lines
-            .slice(Math.max(index - 1, 0), index + 2)
-            .map((row) => row.text.trim());
-        const fingerprint = hash(
-            JSON.stringify([path, category, problem.toLowerCase().replace(/\W+/g, " "), nearby]),
-        );
-        const key = JSON.stringify([path, line, category]);
-        if ((unique.get(key)?.confidence ?? -1) < confidence)
-            unique.set(key, { ...finding, fingerprint });
+        if (invalid && invalid === result.findings.length) throw new Error("invalid_anchors");
+        rejected += invalid;
     }
-    if (rejected === result.findings.length && rejected > 0) throw new Error("invalid_anchors");
     const findings = [...unique.values()];
     const score = Math.max(
         0,
@@ -92,10 +122,10 @@ export async function analyze(
     );
     return {
         version,
-        inputHash: hash(system + payload + threshold),
+        inputHash: digest.digest("hex"),
         type,
         score,
-        summary: result.summary,
+        summary: [...new Set(summaries)].join("\n").slice(0, 3200),
         findings,
         partial: Boolean(rejected || coverage.skipped.length || coverage.warning),
     };
