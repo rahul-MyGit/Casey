@@ -93,7 +93,7 @@ test("every eligible chunk reaches exactly one review request", async () => {
             expect(Buffer.byteLength(JSON.stringify(group))).toBeLessThanOrEqual(60000);
             paths.push(...group.map((c) => c.path));
             return {
-                summary: "Reviewed",
+                summary: "Reviewed " + group[0]?.path,
                 findings: group.some((c) => c.path === "44.ts")
                     ? [{ ...issue, path: "44.ts", line: 1 }]
                     : [],
@@ -101,6 +101,7 @@ test("every eligible chunk reaches exactly one review request", async () => {
         },
     );
     expect(paths).toEqual(chunks.map((c) => c.path));
+    expect(result.summary).toContain(".ts\nReviewed ");
     expect(result.findings[0]?.path).toBe("44.ts");
 });
 
