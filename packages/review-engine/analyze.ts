@@ -211,7 +211,10 @@ export async function analyze(
         inputHash: digest.digest("hex"),
         type,
         score,
-        summary: [...new Set(summaries)].join("\n").slice(0, 3200),
+        summary:
+            partial || Object.values(rejected).some(Boolean)
+                ? `${partial ? "Incomplete review" : "Review complete"} · ${findings.length} confirmed finding${findings.length === 1 ? "" : "s"}.`
+                : [...new Set(summaries)].join("n").slice(0, 3200),
         findings,
         rejected,
         partial,

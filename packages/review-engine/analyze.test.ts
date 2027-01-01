@@ -151,6 +151,8 @@ test("verification can reject a claim and cannot silently omit decisions", async
     );
     expect(result.findings).toEqual([]);
     expect(result.rejected.unverified).toBe(1);
+    expect(result.summary).not.toContain("Division");
+    expect(result.summary).toContain("0 confirmed");
     for (const decisions of [
         [],
         [...confirmed.decisions, ...confirmed.decisions],

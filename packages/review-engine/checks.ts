@@ -77,7 +77,9 @@ export async function executeReview(
                         JSON.stringify(receipt),
                     ]);
                 },
-                report.gifs ? moodGif(!report.analysis.findings.length) : undefined,
+                report.gifs && !report.analysis.partial
+                    ? moodGif(!report.analysis.findings.length)
+                    : undefined,
             );
         }
     } catch (error) {
