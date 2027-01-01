@@ -73,6 +73,14 @@ export function History({
                                 <small>{reason.replaceAll("_", " ")}</small>
                             )}
                             <p>{analysis?.summary}</p>
+                            {analysis?.rejected &&
+                                Object.values(analysis.rejected).some(Boolean) && (
+                                    <p>
+                                        Filtered out · {analysis.rejected.invalidAnchor} off-diff ·{" "}
+                                        {analysis.rejected.lowConfidence} below confidence threshold
+                                        · {analysis.rejected.duplicate} duplicates
+                                    </p>
+                                )}
                             {issues.map((x) => (
                                 <details key={x.fingerprint + x.line}>
                                     <summary>

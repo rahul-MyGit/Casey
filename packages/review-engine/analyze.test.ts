@@ -47,6 +47,7 @@ test("anchored defect, duplicates, weak claims and invented locations", async ()
     });
     expect(result).toMatchObject({ type: "feature", score: null, partial: true });
     expect(result.findings).toHaveLength(1);
+    expect(result.rejected).toMatchObject({ invalidAnchor: 2, lowConfidence: 1, duplicate: 1 });
 });
 test("clean fixture survives classification failure", async () => {
     const clean = structuredClone(input);
@@ -59,8 +60,18 @@ test("clean fixture survives classification failure", async () => {
     });
 });
 test("malformed output or wholly invalid anchors cannot pass", async () => {
-    for (const output of [{}, { summary: "bad", findings: [{ ...issue, line: 19 }] }])
-        await expect(analyze(input, async () => output)).rejects.toThrow();
+    await expect(analyze(input, async () => ({}))).rejects.toThrow();
+    const result = await analyze(input, async () => ({
+        summary: "bad",
+        findings: [{ ...issue, line: 19 }],
+    }));
+    expect(result).toMatchObject({
+        partial: true,
+        score: null,
+        rejected: { invalidAnchor: 1 },
+        findings: [],
+    });
+    expect(JSON.stringify(result)).not.toContain(issue.evidence);
 });
 
 test("every eligible chunk reaches exactly one review request", async () => {

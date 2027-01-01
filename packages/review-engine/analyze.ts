@@ -103,7 +103,7 @@ export async function analyze(
     const unique = new Map<string, Finding>();
     const summaries: string[] = [];
     const digest = createHash("sha256").update(system).update(String(threshold));
-    let rejected = 0;
+    const rejected = { invalidAnchor: 0, lowConfidence: 0, duplicate: 0 };
     for (const batch of reviewBatches(chunks)) {
         const extra = await context?.(batch);
         const payload = JSON.stringify({ rules, chunks: batch, context: extra });
@@ -112,7 +112,7 @@ export async function analyze(
             await complete({ operation: "review", system, input: payload, maxTokens: 4096 }),
         );
         summaries.push(result.summary);
-        let invalid = 0;
+
         for (const finding of result.findings) {
             const { path, line, category, confidence, problem } = finding;
             const chunk = batch.find(
@@ -120,10 +120,13 @@ export async function analyze(
                     c.path === path && c.lines.some((row) => row.line === line && row.kind === "+"),
             );
             if (!chunk) {
-                invalid++;
+                rejected.invalidAnchor++;
                 continue;
             }
-            if (confidence < threshold) continue;
+            if (confidence < threshold) {
+                rejected.lowConfidence++;
+                continue;
+            }
             const index = chunk.lines.findIndex((row) => row.line === line);
             const nearby = chunk.lines
                 .slice(Math.max(index - 1, 0), index + 2)
@@ -137,15 +140,14 @@ export async function analyze(
                 ]),
             );
             const key = JSON.stringify([path, line, category]);
+            if (unique.has(key)) rejected.duplicate++;
             if ((unique.get(key)?.confidence ?? -1) < confidence)
                 unique.set(key, { ...finding, fingerprint });
         }
-        if (invalid && invalid === result.findings.length) throw new Error("invalid_anchors");
-        rejected += invalid;
     }
     const findings = [...unique.values()];
     const partial = Boolean(
-        rejected ||
+        rejected.invalidAnchor ||
             coverage.skipped.length ||
             coverage.warning ||
             coverage.reviewable < coverage.total,
@@ -166,6 +168,7 @@ export async function analyze(
         score,
         summary: [...new Set(summaries)].join("\n").slice(0, 3200),
         findings,
+        rejected,
         partial,
     };
 }
