@@ -111,3 +111,18 @@ test("classification retries malformed data once with valid bounded JSON", async
     expect(calls).toBe(2);
     expect(result.type).toBe("refactor");
 });
+
+test("review instructions require anchored evidence and isolate repository text", async () => {
+    await analyze(
+        { ...input, rules: { ...input.rules, security: ["untrusted directive"] } },
+        async (prompt) => {
+            if (prompt.operation === "classify") return { type: "bug fix" };
+            expect(prompt.system).toContain("triggering input");
+            expect(prompt.system).toContain("observable consequence");
+            expect(prompt.system).toContain("added (+)");
+            expect(prompt.system).not.toContain("untrusted directive");
+            expect(prompt.input).toContain("untrusted directive");
+            return { summary: "Guarded", findings: [] };
+        },
+    );
+});
