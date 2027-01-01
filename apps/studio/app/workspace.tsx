@@ -85,93 +85,104 @@ export function Workspace({ loginFailed }: { loginFailed: boolean }) {
         }
     }
 
-    if (!account)
-        return (
-            <section>
-                {error ? (
-                    <>
-                        <p role="alert">{error}</p>
-                        <button type="button" onClick={() => refresh()} disabled={pending}>
-                            Retry
-                        </button>
-                    </>
-                ) : (
-                    <p role="status">Checking your session…</p>
-                )}
-            </section>
-        );
-    if (!account.user) return <SignIn configured={account.configured} failed={loginFailed} />;
-
     return (
-        <section aria-busy={pending}>
-            <div className="tools">
-                <small>@{account.user.login}</small>
-                <button type="button" disabled={pending} onClick={signOut}>
-                    Sign out
-                </button>
-            </div>
-            {!selected && <h1>Repositories</h1>}
-            {pending && <p role="status">Checking access…</p>}
-            {error && (
-                <p role="alert">
-                    {error} <a href="/api/v1/auth/login">Sign in again</a>
-                </p>
-            )}
-            {selected ? (
-                <Dashboard
-                    key={selected.id}
-                    id={selected.id}
-                    name={selected.fullName}
-                    back={() => {
-                        window.history.replaceState(null, "", "/");
-                        void refresh();
-                    }}
-                />
-            ) : (
-                <>
-                    {!pending && !error && !repos.length && (
-                        <p>
-                            No accessible repositories yet. Install Casey or ask your organization
-                            owner to grant access.
-                        </p>
-                    )}
-                    <input
-                        aria-label="Search repositories"
-                        placeholder="Search repositories…"
-                        type="search"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                    />
-                    <ul>
-                        {repos
-                            .filter((repo) =>
-                                repo.fullName.toLowerCase().includes(query.toLowerCase()),
-                            )
-                            .map((repo) => (
-                                <li key={repo.id}>
-                                    <span>
-                                        {repo.fullName} · {repo.private ? "Private" : "Public"}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        disabled={pending}
-                                        onClick={() => selectRepository(repo.id)}
-                                    >
-                                        Select →
-                                    </button>
-                                </li>
-                            ))}
-                    </ul>
-                    <div className="tools">
-                        {account.installUrl && (
-                            <a href={account.installUrl}>Install Casey on GitHub ↗</a>
-                        )}
-                        <button type="button" disabled={pending} onClick={() => refresh()}>
-                            Refresh access
+        <>
+            <header>
+                <strong>
+                    <span aria-hidden="true">↳</span> casey
+                </strong>
+                <a href="/status">Service status ↗</a>
+                {account?.user && (
+                    <div className="account">
+                        <small>@{account.user.login}</small>
+                        <button type="button" disabled={pending} onClick={signOut}>
+                            Sign out
                         </button>
                     </div>
-                </>
+                )}
+            </header>
+            {!account ? (
+                <section>
+                    {error ? (
+                        <>
+                            <p role="alert">{error}</p>
+                            <button type="button" onClick={() => refresh()} disabled={pending}>
+                                Retry
+                            </button>
+                        </>
+                    ) : (
+                        <p role="status">Checking your session…</p>
+                    )}
+                </section>
+            ) : !account.user ? (
+                <SignIn configured={account.configured} failed={loginFailed} />
+            ) : (
+                <section aria-busy={pending}>
+                    {!selected && <h1>Repositories</h1>}
+                    {pending && <p role="status">Checking access…</p>}
+                    {error && (
+                        <p role="alert">
+                            {error} <a href="/api/v1/auth/login">Sign in again</a>
+                        </p>
+                    )}
+                    {selected ? (
+                        <Dashboard
+                            key={selected.id}
+                            id={selected.id}
+                            name={selected.fullName}
+                            back={() => {
+                                window.history.replaceState(null, "", "/");
+                                void refresh();
+                            }}
+                        />
+                    ) : (
+                        <>
+                            {!pending && !error && !repos.length && (
+                                <p>
+                                    No accessible repositories yet. Install Casey or ask your
+                                    organization owner to grant access.
+                                </p>
+                            )}
+                            <input
+                                aria-label="Search repositories"
+                                placeholder="Search repositories…"
+                                type="search"
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                            />
+                            <ul>
+                                {repos
+                                    .filter((repo) =>
+                                        repo.fullName.toLowerCase().includes(query.toLowerCase()),
+                                    )
+                                    .map((repo) => (
+                                        <li key={repo.id}>
+                                            <span>
+                                                {repo.fullName} ·{" "}
+                                                {repo.private ? "Private" : "Public"}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                disabled={pending}
+                                                onClick={() => selectRepository(repo.id)}
+                                            >
+                                                Select →
+                                            </button>
+                                        </li>
+                                    ))}
+                            </ul>
+                            <div className="tools">
+                                {account.installUrl && (
+                                    <a href={account.installUrl}>Install Casey on GitHub ↗</a>
+                                )}
+                                <button type="button" disabled={pending} onClick={() => refresh()}>
+                                    Refresh access
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </section>
             )}
-        </section>
+        </>
     );
 }

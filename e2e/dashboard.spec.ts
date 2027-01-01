@@ -82,7 +82,33 @@ for (const width of [390, 1280]) {
         await page.getByText("Rerun latest").click();
         await expect(page.getByText(/Review queued/)).toBeVisible();
         expect(retries).toBe(1);
+        await page.keyboard.press("Meta+k");
+        const palette = page.getByRole("dialog");
+        const search = palette.getByRole("combobox");
+        await expect(search).toBeFocused();
+        await expect(palette.getByRole("option")).toHaveCount(5);
+        await expect(palette.getByRole("button", { name: "Close commands" })).toBeInViewport({
+            ratio: 1,
+        });
+        expect(await palette.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+        await search.fill("unknown");
+        await expect(palette.getByRole("status")).toContainText("No commands");
+        await search.fill("set");
+        await expect(palette.getByRole("option")).toHaveCount(1);
+        await search.press("Enter");
+        await expect(page.getByLabel("Automatic reviews")).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+            width,
+        );
         await page.keyboard.press("Control+k");
+        await expect(search).toHaveValue("");
+        await search.press("ArrowUp");
+        await expect(palette.getByRole("option", { selected: true })).toContainText("Refresh");
+        await search.press("ArrowDown");
+        await expect(palette.getByRole("option", { selected: true })).toContainText("Reviews");
+        await search.press("Escape");
+        await expect(palette).not.toBeVisible();
+        await page.getByRole("button", { name: /Commands/ }).click();
         await page.getByRole("dialog").getByText("Usage").click();
         await expect(page.getByText("500 tokens")).toBeVisible();
         await page.getByRole("navigation").getByText("Settings").click();
