@@ -130,7 +130,8 @@ for (const width of [390, 1280]) {
         await page.route("**/dashboard/key", (route) =>
             failKey ? route.fulfill({ status: 422 }) : route.fulfill({ json: { data: true } }),
         );
-        await page.getByLabel("Model ID").fill("claude-haiku-4-5");
+        await page.getByLabel("Complex model ID").fill("fixture-strong");
+        await page.getByLabel("Model ID", { exact: true }).fill("claude-haiku-4-5");
         await input.fill(draftKey);
         await saveSettings.click();
         await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
@@ -147,6 +148,7 @@ for (const width of [390, 1280]) {
         await saveKey.click();
         await expect(page.getByText("1 API key saved")).toBeVisible();
         await expect(page.getByText("Anthropic · ••••4321")).toBeVisible();
+        await expect(page.getByText("fixture-strong")).toBeVisible();
         await expect(page.getByText("claude-haiku-4-5")).toBeVisible();
         await expect(input).toHaveCount(0);
         await expect(drafts).toBeChecked();

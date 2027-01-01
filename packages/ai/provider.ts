@@ -1,11 +1,13 @@
 import { z } from "zod";
 export const provider = z.enum(["anthropic", "openrouter"]);
+const modelId = z
+    .string()
+    .trim()
+    .regex(/^[\w./:-]{1,160}$/);
 export const credential = z.object({
     provider,
-    model: z
-        .string()
-        .trim()
-        .regex(/^[\w./:-]{1,160}$/),
+    model: modelId,
+    complexModel: modelId.optional(),
     key: z.string().trim().min(16).max(512).regex(/^\S+$/),
 });
 export type Credential = z.infer<typeof credential>;
@@ -13,6 +15,7 @@ export type Prompt = {
     system: string;
     input: string;
     maxTokens: number;
+    complex?: boolean;
     operation: "classify" | "review" | "verify";
 };
 export type Usage = {
@@ -86,12 +89,16 @@ export async function validateKey(config: Credential, http: Http = fetch) {
 }
 export function completion(
     config: Credential,
-    record: (usage: Usage, op: Prompt["operation"]) => Promise<void>,
+    record: (usage: Usage, op: Prompt["operation"], model: string) => Promise<void>,
     http: Http = fetch,
 ): Complete {
     return async (prompt) => {
         const user = { role: "user", content: prompt.input };
-        const shared = { model: config.model, max_tokens: prompt.maxTokens };
+        const model =
+            prompt.complex && prompt.operation !== "classify" && config.complexModel
+                ? config.complexModel
+                : config.model;
+        const shared = { model, max_tokens: prompt.maxTokens };
         const claude = config.provider === "anthropic";
         const body = claude
             ? { ...shared, system: prompt.system, messages: [user] }
@@ -117,7 +124,7 @@ export function completion(
                     text = response.content[0]?.text;
                     usage.input = response.usage.input_tokens;
                     usage.output = response.usage.output_tokens;
-                    if (/^claude-haiku-4-5(-\d+)?$/.test(config.model))
+                    if (/^claude-haiku-4-5(-\d+)?$/.test(model))
                         usage.cost = (usage.input + 5 * usage.output) / 1e6;
                 } else {
                     const response = router.parse(raw);
@@ -137,7 +144,7 @@ export function completion(
                 retry = true;
             } finally {
                 usage.latency = Date.now() - start;
-                await record(usage, prompt.operation);
+                await record(usage, prompt.operation, model);
             }
             if (retry) await Bun.sleep(500 * 2 ** attempt);
         }

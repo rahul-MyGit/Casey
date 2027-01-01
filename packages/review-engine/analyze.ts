@@ -103,6 +103,8 @@ export async function analyze(
 ) {
     const { chunks, rules, coverage } = input;
     if (!chunks.length) throw new Error("empty_review");
+    const complex =
+        coverage.reviewable >= 5 || reviewBatches(chunks).next().value?.length !== chunks.length;
     const type = await classify(chunks, complete);
     const system = [
         version,
@@ -125,7 +127,13 @@ export async function analyze(
         const payload = JSON.stringify({ rules, chunks: batch, context: extra });
         digest.update(payload);
         const result = response.parse(
-            await complete({ operation: "review", system, input: payload, maxTokens: 4096 }),
+            await complete({
+                operation: "review",
+                complex,
+                system,
+                input: payload,
+                maxTokens: 4096,
+            }),
         );
         summaries.push(result.summary);
 
@@ -168,6 +176,7 @@ export async function analyze(
         const { decisions } = verification.parse(
             await complete({
                 operation: "verify",
+                complex,
                 system: verifier,
                 input: check,
                 maxTokens: 4096,

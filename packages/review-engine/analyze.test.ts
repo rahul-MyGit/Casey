@@ -87,6 +87,7 @@ test("every eligible chunk reaches exactly one review request", async () => {
         async (prompt) => {
             if (prompt.operation === "classify") return { type: "mixed" };
             if (prompt.operation === "verify") return confirmed;
+            expect(prompt.complex).toBe(true);
             const group = JSON.parse(prompt.input).chunks as typeof chunks;
             expect(group.length).toBeLessThanOrEqual(20);
             expect(Buffer.byteLength(JSON.stringify(group))).toBeLessThanOrEqual(60000);

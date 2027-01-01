@@ -43,3 +43,31 @@ for (const provider of ["anthropic", "openrouter"] as const) {
         ).rejects.toThrow("key_rejected");
     });
 }
+test("complex requests meter the selected model while classification uses the default", async () => {
+    const models: string[] = [];
+    const sent: string[] = [];
+    const complete = completion(
+        {
+            provider: "anthropic",
+            key: "secret-for-test-only",
+            model: "claude-haiku-4-5",
+            complexModel: "strong",
+        },
+        async (usage, _op, model) => {
+            models.push(model);
+            expect(usage.cost === null).toBe(model === "strong");
+        },
+        async (_url, options) => {
+            sent.push(JSON.parse(String(options.body)).model);
+            return Response.json({
+                content: [{ text: "{}" }],
+                usage: { input_tokens: 5, output_tokens: 1 },
+            });
+        },
+    );
+    await complete(prompt);
+    for (const operation of ["classify", "review", "verify"] as const)
+        await complete({ ...prompt, complex: true, operation });
+    expect(models).toEqual(["claude-haiku-4-5", "claude-haiku-4-5", "strong", "strong"]);
+    expect(sent).toEqual(models);
+});

@@ -54,7 +54,9 @@ export const dashboard = z.object({
     account: z.object({
         platform: flag,
         remaining: count,
-        key: z.object({ suffix: text, model: text, provider: text }).nullable(),
+        key: z
+            .object({ suffix: text, complexModel: text.nullish(), model: text, provider: text })
+            .nullable(),
     }),
     settings: z.object({
         enabled: flag,
