@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { ApiError, api } from "./api";
+import { CommandPalette, tabs } from "./command-palette";
 import { type DashboardData, dashboard, type Update } from "./dashboard-data";
 import { History } from "./history";
 import { Preferences, Usage } from "./preferences";
@@ -19,18 +20,6 @@ export function Dashboard({ id, name, back }: { id: string; name: string; back: 
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState("");
-    const dialog = useRef<HTMLDialogElement>(null);
-    const [query, setQuery] = useState("");
-    useEffect(() => {
-        const handle = (e: KeyboardEvent) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-                e.preventDefault();
-                dialog.current?.showModal();
-            }
-        };
-        window.addEventListener("keydown", handle);
-        return () => window.removeEventListener("keydown", handle);
-    }, []);
     useEffect(() => {
         const controller = new AbortController();
         setError("");
@@ -75,42 +64,23 @@ export function Dashboard({ id, name, back }: { id: string; name: string; back: 
             setBusy(false);
         }
     };
-    const tabs = ["Reviews", "Usage", "Settings"];
+
     return (
         <div className="dashboard">
             <div className="tools">
                 <button type="button" onClick={back}>
                     ← Repositories
                 </button>
-                <button type="button" onClick={() => dialog.current?.showModal()}>
-                    Commands ⌘ K
-                </button>
-            </div>
-            <dialog ref={dialog} aria-label="Commands">
-                <input
-                    aria-label="Find command"
-                    placeholder="Find a command"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                <CommandPalette
+                    current={tab}
+                    onSelect={(command) => {
+                        setNotice("");
+                        if (command === "Repositories") back();
+                        else if (command === "Refresh") reload((n) => n + 1);
+                        else setTab(command);
+                    }}
                 />
-                {[...tabs, "Repositories", "Refresh"]
-                    .filter((x) => x.toLowerCase().includes(query.toLowerCase()))
-                    .map((x) => (
-                        <button
-                            type="button"
-                            key={x}
-                            onClick={() => {
-                                dialog.current?.close();
-                                setQuery("");
-                                if (x === "Repositories") back();
-                                else if (x === "Refresh") reload((n) => n + 1);
-                                else setTab(x);
-                            }}
-                        >
-                            {x}
-                        </button>
-                    ))}
-            </dialog>
+            </div>
             <h1>{name}</h1>
             <nav>
                 {tabs.map((x) => (
