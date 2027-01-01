@@ -458,12 +458,15 @@ test("release rehearsal reconciles delivery, publication and spending across rev
                         ],
                     }),
                 )
+                .mockResolvedValueOnce(
+                    answer({ decisions: [{ index: 0, confirmed: true, reason: "No guard" }] }),
+                )
                 .mockRejectedValue(new Error("Unexpected call"));
             try {
                 const result = await executeReview(storage, api, target, work, false);
                 expect(result.status).toBe("published");
                 expect(await executeReview(storage, api, target, work, false)).toEqual(result);
-                expect(http).toHaveBeenCalledTimes(2);
+                expect(http).toHaveBeenCalledTimes(3);
                 await outbox.finish(id, result, work.attempts);
             } finally {
                 http.mockRestore();
@@ -477,7 +480,7 @@ test("release rehearsal reconciles delivery, publication and spending across rev
             [sponsor],
         );
         expect(rows).toHaveLength(2);
-        for (const row of rows) expect(row).toMatchObject({ calls: 2, tokens: 24 });
+        for (const row of rows) expect(row).toMatchObject({ calls: 3, tokens: 36 });
     } finally {
         if (slug === undefined) delete process.env.GITHUB_APP_SLUG;
         else process.env.GITHUB_APP_SLUG = slug;

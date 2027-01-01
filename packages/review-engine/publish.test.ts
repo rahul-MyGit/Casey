@@ -10,7 +10,7 @@ const report: Report = {
         inputHash: "hash",
         summary: "@everyone",
         partial: false,
-        rejected: { invalidAnchor: 0, lowConfidence: 0, duplicate: 0 },
+        rejected: { invalidAnchor: 0, lowConfidence: 0, duplicate: 0, unverified: 0 },
         score: 90,
         type: "mixed",
         findings: [

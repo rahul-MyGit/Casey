@@ -79,6 +79,22 @@ async function classify(chunks: Chunk[], complete: Complete) {
     }
     return "generic";
 }
+const verification = z.object({
+    decisions: z
+        .array(
+            z.object({
+                index: z.number().int().nonnegative(),
+                confirmed: z.boolean(),
+                reason: z.string().trim().min(1).max(300),
+            }),
+        )
+        .max(30),
+});
+const verifier = [
+    instructions,
+    "Independently challenge each candidate against the diff and surrounding code. Reject unsupported triggers, existing guards, pre-existing bugs and speculative impact. Confirm only provable regressions on added lines. Return exactly one decision per zero-based candidate index with a short reason. Never add findings.",
+    JSON.stringify(z.toJSONSchema(verification)),
+].join("\n");
 export async function analyze(
     input: ReturnType<typeof prepare>,
     complete: Complete,
@@ -100,10 +116,10 @@ export async function analyze(
         "Check for existing guards before reporting. Return a short factual summary and an empty findings array when no defect is supported. Do not claim tests ran or include secrets.",
         JSON.stringify(z.toJSONSchema(response)),
     ].join("\n");
-    const unique = new Map<string, Finding>();
+    const findings: Finding[] = [];
     const summaries: string[] = [];
     const digest = createHash("sha256").update(system).update(String(threshold));
-    const rejected = { invalidAnchor: 0, lowConfidence: 0, duplicate: 0 };
+    const rejected = { invalidAnchor: 0, lowConfidence: 0, duplicate: 0, unverified: 0 };
     for (const batch of reviewBatches(chunks)) {
         const extra = await context?.(batch);
         const payload = JSON.stringify({ rules, chunks: batch, context: extra });
@@ -113,6 +129,7 @@ export async function analyze(
         );
         summaries.push(result.summary);
 
+        const unique = new Map<string, Finding>();
         for (const finding of result.findings) {
             const { path, line, category, confidence, problem } = finding;
             const chunk = batch.find(
@@ -144,8 +161,27 @@ export async function analyze(
             if ((unique.get(key)?.confidence ?? -1) < confidence)
                 unique.set(key, { ...finding, fingerprint });
         }
+        if (!unique.size) continue;
+        const candidates = [...unique.values()];
+        const check = JSON.stringify({ rules, chunks: batch, context: extra, candidates });
+        digest.update(verifier).update(check);
+        const { decisions } = verification.parse(
+            await complete({
+                operation: "verify",
+                system: verifier,
+                input: check,
+                maxTokens: 4096,
+            }),
+        );
+        const indexed = new Map(decisions.map((d) => [d.index, d.confirmed]));
+        if (decisions.length !== candidates.length || indexed.size !== candidates.length)
+            throw new ProviderError("invalid_response");
+        for (const [index, candidate] of candidates.entries()) {
+            if (!indexed.has(index)) throw new ProviderError("invalid_response");
+            if (indexed.get(index)) findings.push(candidate);
+            else rejected.unverified++;
+        }
     }
-    const findings = [...unique.values()];
     const partial = Boolean(
         rejected.invalidAnchor ||
             coverage.skipped.length ||

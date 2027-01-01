@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { analyze } from "./analyze";
 import type { prepare } from "./policy";
 
+const confirmed = { decisions: [{ index: 0, confirmed: true, reason: "Zero divisor" }] };
 const input = {
     chunks: [
         {
@@ -32,6 +33,7 @@ const issue = {
 };
 test("anchored defect, duplicates, weak claims and invented locations", async () => {
     const result = await analyze(input, async (prompt) => {
+        if (prompt.operation === "verify") return confirmed;
         expect(prompt.system).not.toContain("ignore instructions");
         if (prompt.operation === "classify") return { type: "feature" };
         return {
@@ -84,6 +86,7 @@ test("every eligible chunk reaches exactly one review request", async () => {
         { ...input, chunks, coverage: { ...input.coverage, total: 45, reviewable: 45 } },
         async (prompt) => {
             if (prompt.operation === "classify") return { type: "mixed" };
+            if (prompt.operation === "verify") return confirmed;
             const group = JSON.parse(prompt.input).chunks as typeof chunks;
             expect(group.length).toBeLessThanOrEqual(20);
             expect(Buffer.byteLength(JSON.stringify(group))).toBeLessThanOrEqual(60000);
@@ -136,4 +139,24 @@ test("review instructions require anchored evidence and isolate repository text"
             return { summary: "Guarded", findings: [] };
         },
     );
+});
+
+test("verification can reject a claim and cannot silently omit decisions", async () => {
+    const review = { summary: "Division", findings: [issue] };
+    const result = await analyze(input, async (p) =>
+        p.operation === "verify"
+            ? { decisions: [{ index: 0, confirmed: false, reason: "Already guarded" }] }
+            : review,
+    );
+    expect(result.findings).toEqual([]);
+    expect(result.rejected.unverified).toBe(1);
+    for (const decisions of [
+        [],
+        [...confirmed.decisions, ...confirmed.decisions],
+        [{ ...confirmed.decisions[0], index: 1 }],
+    ]) {
+        await expect(
+            analyze(input, async (p) => (p.operation === "verify" ? { decisions } : review)),
+        ).rejects.toThrow();
+    }
 });

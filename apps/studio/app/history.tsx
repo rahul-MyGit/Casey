@@ -78,7 +78,8 @@ export function History({
                                     <p>
                                         Filtered out · {analysis.rejected.invalidAnchor} off-diff ·{" "}
                                         {analysis.rejected.lowConfidence} below confidence threshold
-                                        · {analysis.rejected.duplicate} duplicates
+                                        · {analysis.rejected.duplicate} duplicates ·{" "}
+                                        {analysis.rejected.unverified ?? 0} unconfirmed
                                     </p>
                                 )}
                             {issues.map((x) => (

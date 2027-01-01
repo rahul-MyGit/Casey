@@ -13,7 +13,7 @@ export type Prompt = {
     system: string;
     input: string;
     maxTokens: number;
-    operation: "classify" | "review";
+    operation: "classify" | "review" | "verify";
 };
 export type Usage = {
     input: number;

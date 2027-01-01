@@ -32,24 +32,26 @@ for (const fixture of cases) {
             coverage: { total: 1, reviewable: 1, skipped: [], warning: null },
         },
         async (prompt) =>
-            prompt.operation === "classify"
-                ? { type: "mixed" }
-                : {
-                      summary: fixture.label,
-                      findings: [
-                          {
-                              path: "mean.ts",
-                              line: 1,
-                              severity: "high",
-                              category: "correctness",
-                              problem: "Unprotected division",
-                              fix: "Guard zero",
-                              evidence: "total / n",
-                              consequence: "Nonfinite result",
-                              confidence: fixture.source.includes("n ?") ? 0.1 : 0.95,
-                          },
-                      ],
-                  },
+            prompt.operation === "verify"
+                ? { decisions: [{ index: 0, confirmed: true, reason: "No guard" }] }
+                : prompt.operation === "classify"
+                  ? { type: "mixed" }
+                  : {
+                        summary: fixture.label,
+                        findings: [
+                            {
+                                path: "mean.ts",
+                                line: 1,
+                                severity: "high",
+                                category: "correctness",
+                                problem: "Unprotected division",
+                                fix: "Guard zero",
+                                evidence: "total / n",
+                                consequence: "Nonfinite result",
+                                confidence: fixture.source.includes("n ?") ? 0.1 : 0.95,
+                            },
+                        ],
+                    },
     );
     times.push(performance.now() - start);
     if (result.findings.length && !fixture.defect) falsePositives++;

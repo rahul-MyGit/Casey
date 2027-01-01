@@ -27,7 +27,12 @@ const review = z.object({
             score: count.nullable(),
             partial: flag.optional(),
             rejected: z
-                .object({ invalidAnchor: count, lowConfidence: count, duplicate: count })
+                .object({
+                    invalidAnchor: count,
+                    lowConfidence: count,
+                    unverified: count.optional(),
+                    duplicate: count,
+                })
                 .optional(),
             findings: finding.array(),
         })
