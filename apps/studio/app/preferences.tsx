@@ -91,7 +91,7 @@ export function Preferences({ data, id, denyAccess, onSaved }: PreferencesProps)
                 <h2>Review settings</h2>
                 <p>
                     {admin
-                        ? "Enabling reviews sends diffs to your provider and makes you the sponsor for this repository, including contributions from forks."
+                        ? "Enabling reviews sends diffs and nearby source code to your provider and makes you the sponsor for this repository, including contributions from forks."
                         : "Only repository administrators can change settings."}
                 </p>
                 <form onSubmit={saveSettings} onChange={() => setSettingsState("idle")}>

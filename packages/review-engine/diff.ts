@@ -3,6 +3,7 @@ import type { InstallationClient } from "@casey/github";
 export type Target = { owner: string; repo: string; pull_number: number };
 export type FileChange = {
     filename: string;
+    sha?: string | null;
     previous_filename?: string;
     status: string;
     patch?: string;

@@ -55,7 +55,12 @@ export async function reviewRun(
     const billing = new Billing(storage, row.userId);
     let saved = false;
     try {
-        const analysis = await analyze(input, await billing.start(run.id), row.confidence);
+        const analysis = await analyze(
+            input,
+            await billing.start(run.id),
+            row.confidence,
+            input.context,
+        );
         const result = await storage.pool.query(
             `WITH saved AS (UPDATE "ReviewRun" r SET analysis=$2 WHERE id=$1 AND status='running' AND analysis IS NULL
  AND EXISTS (SELECT 1 FROM "OutboxEvent" WHERE id=$1 AND attempts=$4)
