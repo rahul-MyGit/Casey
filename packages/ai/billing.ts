@@ -16,6 +16,12 @@ function keyMetadata(
     if (config.complexModel) fields.push(config.complexModel);
     return Buffer.from(JSON.stringify(fields));
 }
+function limit(name: string, defaultValue: number) {
+    const configured = Number(process.env[name] ?? defaultValue);
+    if (!Number.isFinite(configured) || configured <= 0)
+        throw new ProviderError("invalid_review_limit");
+    return configured;
+}
 export class Billing {
     constructor(
         private storage: Storage,
@@ -131,26 +137,46 @@ export class Billing {
         }
         return completion(
             config,
-            async (usage, op, model) => {
+            async (usage, _op, _model, id) => {
                 await this.storage.pool.query(
-                    'INSERT INTO "ModelCall" (id,"runId","userId",provider,model,operation,input,output,cost,status,latency) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-                    [
-                        randomUUID(),
-                        run,
-                        this.user,
-                        config.provider,
-                        model,
-                        op,
-                        usage.input,
-                        usage.output,
-                        usage.cost,
-                        usage.status,
-                        usage.latency,
-                    ],
+                    'UPDATE "ModelCall" SET input=$2,output=$3,cost=$4,status=$5,latency=$6 WHERE id=$1',
+                    [id, usage.input, usage.output, usage.cost, usage.status, usage.latency],
                 );
             },
             fetch,
-            beforeAttempt,
+            async (op, model, estimate) => {
+                await beforeAttempt?.();
+                const db = await this.storage.pool.connect();
+                const id = randomUUID();
+                try {
+                    await db.query("BEGIN");
+                    await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [run]);
+                    const {
+                        rows: [usage],
+                    } = await db.query(
+                        `SELECT count(*)::int calls,coalesce(sum(input+output),0)::int tokens,coalesce(sum(cost),0) spend FROM "ModelCall" WHERE "runId"=$1`,
+                        [run],
+                    );
+                    if (usage.calls + 1 > limit("CASEY_MAX_CALLS", 12))
+                        throw new ProviderError("call_limit");
+                    if (usage.tokens + estimate.tokens > limit("CASEY_MAX_TOKENS", 150000))
+                        throw new ProviderError("token_limit");
+                    if (usage.spend + (estimate.cost ?? 0) >= limit("CASEY_MAX_USD", 0.5))
+                        throw new ProviderError("spend_limit");
+                    // Reserve before dispatch so interrupted requests count against the run.
+                    await db.query(
+                        'INSERT INTO "ModelCall" (id,"runId","userId",provider,model,operation,input,output,status,latency) VALUES ($1,$2,$3,$4,$5,$6,0,0,$7,0)',
+                        [id, run, this.user, config.provider, model, op, "pending"],
+                    );
+                    await db.query("COMMIT");
+                    return id;
+                } catch (error) {
+                    await db.query("ROLLBACK");
+                    throw error;
+                } finally {
+                    db.release();
+                }
+            },
         );
     }
 }

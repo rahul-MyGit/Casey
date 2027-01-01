@@ -356,11 +356,11 @@ test("release rehearsal reconciles delivery, publication and spending across rev
             `INSERT INTO "ReviewSetting" ("repositoryId","installationId","userId",enabled,drafts,confidence,gifs) VALUES ('51','43',$1,true,false,0.75,false) ON CONFLICT ("repositoryId") DO UPDATE SET "userId"=$1`,
             [sponsor],
         );
-        for (const revision of [1, 2]) {
+        for (const revision of [1, 2, 3]) {
             const id = crypto.randomUUID();
             const event = pull(
                 revision === 1 ? "opened" : "synchronize",
-                revision === 1 ? "a" : "b",
+                revision === 1 ? "a" : revision === 2 ? "b" : "c",
                 72,
                 revision,
             );
@@ -459,15 +459,61 @@ test("release rehearsal reconciles delivery, publication and spending across rev
                     }),
                 )
                 .mockResolvedValueOnce(
-                    answer({ decisions: [{ index: 0, confirmed: true, reason: "No guard" }] }),
+                    answer({
+                        decisions:
+                            revision === 3
+                                ? []
+                                : [{ index: 0, confirmed: true, reason: "No guard" }],
+                    }),
                 )
+                .mockResolvedValueOnce(answer({ decisions: [] }))
                 .mockRejectedValue(new Error("Unexpected call"));
             try {
-                const result = await executeReview(storage, api, target, work, false);
-                expect(result.status).toBe("published");
-                expect(await executeReview(storage, api, target, work, false)).toEqual(result);
-                expect(http).toHaveBeenCalledTimes(3);
-                await outbox.finish(id, result, work.attempts);
+                let active = work;
+                if (revision === 1) {
+                    const original = Billing.prototype.start;
+                    const interrupted = spyOn(Billing.prototype, "start").mockImplementationOnce(
+                        async function (this: Billing, ...args: Parameters<typeof original>) {
+                            const complete = await original.apply(this, args);
+                            return async (prompt) => {
+                                if (prompt.operation === "verify")
+                                    throw new Error("worker interrupted");
+                                return complete(prompt);
+                            };
+                        },
+                    );
+                    try {
+                        await expect(reviewRun(storage, api, target, work, false)).rejects.toThrow(
+                            "worker interrupted",
+                        );
+                    } finally {
+                        interrupted.mockRestore();
+                    }
+                    expect(http).toHaveBeenCalledTimes(2);
+                    const next = await outbox.begin(id);
+                    if (!next) throw Error("missing retry");
+                    active = next;
+                }
+                const result = await executeReview(storage, api, target, active, false);
+                expect(result.status).toBe(revision === 3 ? "partial" : "published");
+                expect(await executeReview(storage, api, target, active, false)).toEqual(result);
+                expect(http).toHaveBeenCalledTimes(revision === 3 ? 4 : 3);
+                if (revision === 3) {
+                    expect(summaries[0]?.body).toContain("Score withheld");
+                    expect(result.reason).toBe("verify_1_invalid_indices");
+                    const credits = await storage.pool.query(
+                        'SELECT 1 FROM "Credit" WHERE "runId"=$1',
+                        [id],
+                    );
+                    expect(credits.rowCount).toBe(0);
+                }
+                const {
+                    rows: [record],
+                } = await storage.pool.query('SELECT checkpoint FROM "ReviewRun" WHERE id=$1', [
+                    id,
+                ]);
+                expect(record.checkpoint).toBeNull();
+                await outbox.finish(id, result, active.attempts);
             } finally {
                 http.mockRestore();
             }
@@ -486,5 +532,45 @@ test("release rehearsal reconciles delivery, publication and spending across rev
         else process.env.GITHUB_APP_SLUG = slug;
         if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
         else process.env.ANTHROPIC_API_KEY = key;
+    }
+});
+
+test("run limits survive a new billing instance and cover retries before dispatch", async () => {
+    const user = crypto.randomUUID(),
+        id = crypto.randomUUID();
+    const limits = ["CASEY_MAX_CALLS", "CASEY_MAX_TOKENS", "CASEY_MAX_USD", "ANTHROPIC_API_KEY"];
+    const previous = limits.map((k) => process.env[k]);
+    const http = spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(new Response(null, { status: 429 }))
+        .mockRejectedValue(new Error("unexpected call"));
+    const prompt = {
+        operation: "review",
+        input: "change",
+        system: "review",
+        maxTokens: 512,
+    } as const;
+    try {
+        process.env.ANTHROPIC_API_KEY = "fixture";
+        process.env.CASEY_MAX_CALLS = "1";
+        process.env.CASEY_MAX_TOKENS = "100";
+        process.env.CASEY_MAX_USD = "1";
+        const complete = await new Billing(storage, user).start(id);
+        await expect(complete(prompt)).rejects.toThrow("token_limit");
+        process.env.CASEY_MAX_TOKENS = "50000";
+        process.env.CASEY_MAX_USD = "0.0001";
+        await expect(complete(prompt)).rejects.toThrow("spend_limit");
+        expect(http).toHaveBeenCalledTimes(0);
+        process.env.CASEY_MAX_USD = "1";
+        await expect(complete(prompt)).rejects.toThrow("call_limit");
+        const resumed = await new Billing(storage, user).start(id);
+        await expect(resumed(prompt)).rejects.toThrow("call_limit");
+        expect(http).toHaveBeenCalledTimes(1);
+    } finally {
+        http.mockRestore();
+        limits.forEach((name, i) => {
+            const old = previous[i];
+            if (old === undefined) delete process.env[name];
+            else process.env[name] = old;
+        });
     }
 });

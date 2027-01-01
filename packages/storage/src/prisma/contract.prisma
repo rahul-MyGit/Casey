@@ -69,6 +69,7 @@ model OutboxEvent {
 }
 
 model ReviewRun {
+    checkpoint String?
     receipt String?
     analysis String?
     coverage     String?
@@ -118,6 +119,7 @@ model ModelCall {
     latency Int
     createdAt DateTime @default(now())
     @@index([userId, createdAt])
+    @@index([runId])
 }
 
 model ReviewSetting {

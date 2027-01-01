@@ -3,6 +3,20 @@ import { deliveryId, type Outcome, type Work } from "./events";
 import type { OutboxService } from "./outbox.service";
 
 const attempts = 5;
+function failureCode(error: unknown) {
+    if (!(error instanceof Error)) return "execution_failed";
+    if ("status" in error && typeof error.status === "number" && Number.isInteger(error.status))
+        return "http_" + error.status;
+    if (
+        "code" in error &&
+        typeof error.code === "string" &&
+        /^(?:[0-9]{2}[A-Z0-9]{3}|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND)$/.test(error.code)
+    )
+        return "infrastructure_" + error.code;
+    if (error instanceof SyntaxError) return "invalid_json";
+    if (error.name === "ZodError") return "invalid_data";
+    return "execution_failed";
+}
 type Processor = (work: Work) => Promise<Outcome>;
 
 export function createTransport(
@@ -37,14 +51,19 @@ export function createTransport(
             try {
                 const outcome = await processWork(work);
                 await outbox.finish(id, outcome, work.attempts);
-            } catch {
-                if (work.attempts >= attempts || job.attemptsMade + 1 >= attempts)
-                    await outbox.finish(
+            } catch (error) {
+                const reason = failureCode(error);
+                console.error(
+                    JSON.stringify({
+                        event: "delivery_failed",
                         id,
-                        { status: "failed", reason: "execution_failed" },
-                        work.attempts,
-                    );
-                throw new Error("Delivery processing failed");
+                        attempt: work.attempts,
+                        reason,
+                    }),
+                );
+                if (work.attempts >= attempts || job.attemptsMade + 1 >= attempts)
+                    await outbox.finish(id, { status: "failed", reason }, work.attempts);
+                throw new Error(reason);
             }
         },
         { connection: { url, maxRetriesPerRequest: null }, concurrency: 4, maxStalledCount: 2 },

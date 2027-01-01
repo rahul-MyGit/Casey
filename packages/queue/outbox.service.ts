@@ -46,7 +46,7 @@ async function recordReview(client: Connection, id: string, action: string, pr: 
                     SELECT id FROM "ReviewRun" WHERE "repositoryId"=$1 AND number=$2
                     AND status IN ('queued','running')
                 ) RETURNING id
-            ) UPDATE "ReviewRun" SET status='superseded',reason=$3 WHERE id IN (SELECT id FROM obsolete)`,
+            ) UPDATE "ReviewRun" SET status='superseded',reason=$3,checkpoint=NULL WHERE id IN (SELECT id FROM obsolete)`,
             [...key, reason ?? "new_head"],
         );
     }
@@ -134,7 +134,7 @@ export class OutboxService {
                 UPDATE "OutboxEvent" SET status=$2,reason=$3 WHERE id=$1
                 AND status IN ('processing','pending') AND ($5::int IS NULL OR attempts=$5)
                 RETURNING id
-            ) UPDATE "ReviewRun" SET status=$4,reason=$3 WHERE id IN (SELECT id FROM finished)
+            ) UPDATE "ReviewRun" SET status=$4,reason=$3,checkpoint=NULL WHERE id IN (SELECT id FROM finished)
             AND status IN ('queued','running')`,
             [
                 id,

@@ -1,10 +1,12 @@
+import { createHash } from "node:crypto";
 import { Billing, ProviderError } from "@casey/ai";
 import type { InstallationClient } from "@casey/github";
 import type { Storage } from "@casey/storage";
-import { type Analysis, analyze } from "./analyze";
+import { type Analysis, analyze, version } from "./analyze";
 import type { Target } from "./diff";
 import type { prepare } from "./policy";
 import { prepareRun } from "./prepare";
+import type { Progress } from "./stages";
 
 export type Settings = {
     userId: string;
@@ -35,8 +37,10 @@ export async function reviewRun(
 ) {
     const {
         rows: [row],
-    } = await storage.pool.query<Settings & { analysis: string | null; coverage: string }>(
-        `SELECT s.*,r.analysis,r.coverage FROM "ReviewSetting" s JOIN "ReviewRun" r USING ("repositoryId") WHERE r.id=$1 AND s."installationId"=$2 AND r.status='running' AND s.enabled`,
+    } = await storage.pool.query<
+        Settings & { checkpoint: string | null; analysis: string | null; coverage: string }
+    >(
+        `SELECT s.*,r.analysis,r.coverage,r.checkpoint FROM "ReviewSetting" s JOIN "ReviewRun" r USING ("repositoryId") WHERE r.id=$1 AND s."installationId"=$2 AND r.status='running' AND s.enabled`,
         [run.id, run.installationId],
     );
     if (!row || (draft && !row.drafts))
@@ -52,6 +56,24 @@ export async function reviewRun(
     if (!input) return stale;
     if (!input.chunks.length)
         return { status: "skipped", reason: "no_reviewable_changes" } as const;
+    const scope = createHash("sha256")
+        .update(
+            JSON.stringify([
+                version,
+                run.head,
+                run.base,
+                row.userId,
+                row.confidence,
+                input.rules,
+                input.chunks,
+            ]),
+        )
+        .digest("hex");
+    const state: { scope: string; progress: Progress } = row.checkpoint
+        ? JSON.parse(row.checkpoint)
+        : { scope, progress: { results: {}, diagnostics: [] } };
+    if (state.scope !== scope)
+        return { status: "partial", reason: "review_inputs_changed" } as const;
     const billing = new Billing(storage, row.userId);
     let saved = false;
     try {
@@ -68,14 +90,32 @@ export async function reviewRun(
             }),
             row.confidence,
             input.context,
+            {
+                progress: state.progress,
+                save: async () => {
+                    const saved = await storage.pool.query(
+                        `UPDATE "ReviewRun" SET checkpoint=$2 WHERE id=$1 AND status='running' AND analysis IS NULL AND EXISTS(SELECT 1 FROM "OutboxEvent" WHERE id=$1 AND attempts=$3 AND status='processing')`,
+                        [run.id, JSON.stringify(state), run.attempts],
+                    );
+                    if (!saved.rowCount) throw new ProviderError("review_inactive");
+                },
+            },
         );
         const result = await storage.pool.query(
-            `WITH saved AS (UPDATE "ReviewRun" r SET analysis=$2 WHERE id=$1 AND status='running' AND analysis IS NULL
+            `WITH saved AS (UPDATE "ReviewRun" r SET analysis=$2,checkpoint=NULL WHERE id=$1 AND status='running' AND analysis IS NULL
  AND EXISTS (SELECT 1 FROM "OutboxEvent" WHERE id=$1 AND attempts=$4)
  AND EXISTS (SELECT 1 FROM "ReviewSetting" WHERE "repositoryId"=r."repositoryId" AND enabled AND "userId"=$3 AND "installationId"=$5) RETURNING id),
- charged AS (UPDATE "Credit" SET settled=true WHERE "runId" IN (SELECT id FROM saved) AND "userId"=$3)
+ released AS (DELETE FROM "Credit" WHERE $6 AND "runId" IN (SELECT id FROM saved) AND "userId"=$3 AND NOT settled),
+ charged AS (UPDATE "Credit" SET settled=true WHERE NOT $6 AND "runId" IN (SELECT id FROM saved) AND "userId"=$3)
  SELECT id FROM saved`,
-            [run.id, JSON.stringify(analysis), row.userId, run.attempts, run.installationId],
+            [
+                run.id,
+                JSON.stringify(analysis),
+                row.userId,
+                run.attempts,
+                run.installationId,
+                Boolean(analysis.failure),
+            ],
         );
         saved = Boolean(result.rowCount);
         if (!saved) return stale;

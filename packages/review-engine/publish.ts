@@ -149,6 +149,6 @@ export async function publish(
     if (fallback.length || threads.length < report.analysis.findings.length)
         return { status: "partial", reason: "inline_unavailable" } as const;
     return report.analysis.partial
-        ? ({ status: "partial", reason: "limited_coverage" } as const)
+        ? ({ status: "partial", reason: report.analysis.failure ?? "limited_coverage" } as const)
         : ({ status: "published", reason: "review_complete" } as const);
 }

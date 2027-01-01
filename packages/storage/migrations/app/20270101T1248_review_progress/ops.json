@@ -1,0 +1,111 @@
+[
+  {
+    "id": "column.public.ReviewRun.checkpoint",
+    "label": "Add column \"checkpoint\" to \"ReviewRun\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "column",
+        "name": "checkpoint",
+        "table": "ReviewRun"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure column \"checkpoint\" is missing",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "checkpoint"
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "column \"checkpoint\" on \"ReviewRun\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add column \"checkpoint\"",
+        "sql": "ALTER TABLE \"public\".\"ReviewRun\" ADD COLUMN \"checkpoint\" text"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify column \"checkpoint\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"information_schema\".\"columns\" WHERE (\"table_schema\" = $1 AND \"table_name\" = $2 AND \"column_name\" = $3)) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "checkpoint"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "column \"checkpoint\" on \"ReviewRun\""
+        }
+      },
+      {
+        "description": "verify column \"checkpoint\" has type \"text\"",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_attribute\" AS \"a\" INNER JOIN \"pg_class\" AS \"c\" ON \"c\".\"oid\" = \"a\".\"attrelid\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"relnamespace\" WHERE (\"n\".\"nspname\" = $1 AND \"c\".\"relname\" = $2 AND \"a\".\"attname\" = $3 AND (format_type(\"a\".\"atttypid\", \"a\".\"atttypmod\")) = $4 AND NOT (\"a\".\"attisdropped\"))) AS \"result\"",
+        "params": [
+          "public",
+          "ReviewRun",
+          "checkpoint",
+          "text"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.ModelCall.ModelCall_runId_idx_a6016437",
+    "label": "Create index \"ModelCall_runId_idx_a6016437\" on \"ModelCall\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "ModelCall_runId_idx_a6016437",
+        "table": "ModelCall"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"ModelCall_runId_idx_a6016437\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"ModelCall_runId_idx_a6016437\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"ModelCall_runId_idx_a6016437\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"ModelCall_runId_idx_a6016437\"",
+        "sql": "CREATE INDEX \"ModelCall_runId_idx_a6016437\" ON \"public\".\"ModelCall\" (\"runId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"ModelCall_runId_idx_a6016437\" exists on \"ModelCall\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND NOT (\"i\".\"indisunique\") AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"ModelCall_runId_idx_a6016437\"",
+          "i",
+          "I",
+          "\"public\".\"ModelCall\"",
+          "btree",
+          "[\"runId\"]",
+          "[0]"
+        ]
+      }
+    ]
+  }
+]

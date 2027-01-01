@@ -62,7 +62,7 @@ test("clean fixture survives classification failure", async () => {
     });
 });
 test("malformed output or wholly invalid anchors cannot pass", async () => {
-    await expect(analyze(input, async () => ({}))).rejects.toThrow();
+    expect(await analyze(input, async () => ({}))).toMatchObject({ partial: true, score: null });
     const result = await analyze(input, async () => ({
         summary: "bad",
         findings: [{ ...issue, line: 19 }],
@@ -159,8 +159,49 @@ test("verification can reject a claim and cannot silently omit decisions", async
         [...confirmed.decisions, ...confirmed.decisions],
         [{ ...confirmed.decisions[0], index: 1 }],
     ]) {
-        await expect(
-            analyze(input, async (p) => (p.operation === "verify" ? { decisions } : review)),
-        ).rejects.toThrow();
+        expect(
+            await analyze(input, async (p) => (p.operation === "verify" ? { decisions } : review)),
+        ).toMatchObject({ partial: true, score: null, findings: [] });
     }
+});
+
+test("retry only verification on the same candidates in a two-batch review", async () => {
+    const calls: string[] = [];
+    const checks: string[] = [];
+    const chunks = [
+        ...input.chunks,
+        ...Array.from({ length: 20 }, (_, i) => ({ ...input.chunks[0]!, path: i + ".ts" })),
+    ];
+    const result = await analyze({ ...input, chunks }, async (p) => {
+        calls.push(p.operation);
+        if (p.operation === "classify") return { type: "mixed" };
+        if (p.operation === "review")
+            return { summary: "Division", findings: calls.length === 2 ? [issue] : [] };
+        checks.push(p.input);
+        return checks.length === 1
+            ? { decisions: [{ index: 0, confirmed: "secret-value" }] }
+            : { decisions: [{ index: 0, confirmed: true, reason: "x".repeat(500) }] };
+    });
+    expect(calls).toEqual(["classify", "review", "verify", "verify", "review"]);
+    expect(checks[0]).toBe(checks[1]);
+    expect(result.score).toBe(90);
+    expect(result.diagnostics).toEqual(["verify_1_invalid_type_decisions_0_confirmed"]);
+    expect(JSON.stringify(result)).not.toContain("secret-value");
+});
+test("exhausted provider retries withhold the score and preserve confirmed findings", async () => {
+    const { ProviderError } = await import("@casey/ai");
+    const chunks = [
+        ...input.chunks,
+        ...Array.from({ length: 20 }, (_, i) => ({ ...input.chunks[0]!, path: i + ".ts" })),
+    ];
+    let reviews = 0;
+    const result = await analyze({ ...input, chunks }, async (p) => {
+        if (p.operation === "classify") return { type: "mixed" };
+        if (p.operation === "verify") return confirmed;
+        if (++reviews === 2) throw new ProviderError("rate_limited", true);
+        return { summary: "Division", findings: [issue] };
+    });
+    expect(result).toMatchObject({ score: null, partial: true, failure: "review_2_rate_limited" });
+    expect(result.findings).toHaveLength(1);
+    expect(reviews).toBe(2);
 });

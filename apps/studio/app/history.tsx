@@ -73,6 +73,16 @@ export function History({
                                 <small>{reason.replaceAll("_", " ")}</small>
                             )}
                             <p>{analysis?.summary}</p>
+                            {Boolean(analysis?.diagnostics?.length) && (
+                                <details>
+                                    <summary>Review diagnostics</summary>
+                                    <p>
+                                        {analysis?.diagnostics
+                                            ?.map((entry) => entry.replaceAll("_", " "))
+                                            .join(" · ")}
+                                    </p>
+                                </details>
+                            )}
                             {analysis?.rejected &&
                                 Object.values(analysis.rejected).some(Boolean) && (
                                     <p>

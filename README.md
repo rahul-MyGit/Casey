@@ -41,4 +41,8 @@ Casey sends diffs, nearby source from eligible changed files and repository rule
 
 </details>
 
+Casey saves progress after each stage. A malformed reply gets one retry at that stage. If a review stops early, Casey withholds the score and shows the reason in review history.
+
+Each run defaults to 12 provider calls, 150,000 estimated tokens and $0.50 estimated spend. Set `CASEY_MAX_CALLS`, `CASEY_MAX_TOKENS` and `CASEY_MAX_USD` on the runner. The call limit includes retries. Cost estimates depend on available pricing and cannot guarantee a billing cap.
+
 Run `bun run baseline` for an offline regression check. For a paid evaluation on synthetic changes, set `CASEY_EVAL_API_KEY` and run `bun run baseline --live`. The default is Anthropic Haiku 4.5. Override with `CASEY_EVAL_PROVIDER` and `CASEY_EVAL_MODEL`. Live results use line and keyword matching.

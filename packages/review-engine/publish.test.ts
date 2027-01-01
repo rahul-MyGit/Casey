@@ -7,6 +7,8 @@ const report: Report = {
     coverage: { total: 1, reviewable: 1, warning: null, skipped: [] },
     analysis: {
         version: "v1",
+        diagnostics: [],
+        failure: null,
         inputHash: "hash",
         summary: "@everyone",
         partial: false,

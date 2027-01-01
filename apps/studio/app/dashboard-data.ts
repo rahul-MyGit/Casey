@@ -26,6 +26,7 @@ const review = z.object({
             summary: text,
             score: count.nullable(),
             partial: flag.optional(),
+            diagnostics: text.array().optional(),
             rejected: z
                 .object({
                     invalidAnchor: count,

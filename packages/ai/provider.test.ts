@@ -87,3 +87,40 @@ test("stop before retrying if review access changes", async () => {
     await expect(complete(prompt)).rejects.toThrow("review_inactive");
     expect(requests).toBe(1);
 });
+
+for (const provider of ["anthropic", "openrouter"] as const) {
+    test(provider + " uses constrained JSON and falls back on unsupported schemas", async () => {
+        const bodies: Record<string, unknown>[] = [];
+        const complete = completion(
+            { provider, model: "claude-haiku-4-5", key: "fixture" },
+            async () => {},
+            async (_url, opts) => {
+                bodies.push(JSON.parse(String(opts.body)));
+                if (bodies.length === 1) return new Response(null, { status: 400 });
+                return Response.json(
+                    provider === "anthropic"
+                        ? {
+                              content: [{ text: "{}" }],
+                              usage: { input_tokens: 2, output_tokens: 1 },
+                          }
+                        : {
+                              choices: [{ message: { content: "{}" } }],
+                              usage: { prompt_tokens: 2, completion_tokens: 1 },
+                          },
+                );
+            },
+        );
+        await complete({
+            ...prompt,
+            schema: {
+                type: "object",
+                properties: { value: { type: "string", maxLength: 300 } },
+                required: ["value"],
+                additionalProperties: false,
+            },
+        });
+        expect(JSON.stringify(bodies[0])).toContain("json_schema");
+        expect(JSON.stringify(bodies[0])).not.toContain("maxLength");
+        expect(JSON.stringify(bodies[1])).not.toContain("json_schema");
+    });
+}
