@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Complete } from "@casey/ai";
+import { type Complete, ProviderError } from "@casey/ai";
 import { z } from "zod";
 import type { Chunk } from "./diff";
 import type { prepare } from "./policy";
@@ -41,6 +41,42 @@ export function* reviewBatches(chunks: Chunk[]) {
     }
     if (batch.length) yield batch;
 }
+async function classify(chunks: Chunk[], complete: Complete) {
+    const sample: { path: string; changes: string[] }[] = [];
+    for (const chunk of chunks) {
+        const entry = {
+            path: chunk.path.slice(0, 300),
+            changes: chunk.lines
+                .filter((line) => line.kind !== " ")
+                .slice(0, 5)
+                .map((line) => line.kind + line.text.slice(0, 120)),
+        };
+        if (Buffer.byteLength(JSON.stringify([...sample, entry])) > 8000) break;
+        sample.push(entry);
+    }
+    const system =
+        instructions +
+        ' Classify the diff. Choose exactly one type from feature, bug fix, refactor, mixed. Return a single object like {"type":"feature"}. No explanation.';
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const result = classification.safeParse(
+                await complete({
+                    operation: "classify",
+                    input: JSON.stringify(sample),
+                    system: attempt
+                        ? system +
+                          " Your previous response was invalid. Output only the type object."
+                        : system,
+                    maxTokens: 256,
+                }),
+            );
+            if (result.success) return result.data.type;
+        } catch (error) {
+            if (!(error instanceof ProviderError && error.code === "invalid_response")) break;
+        }
+    }
+    return "generic";
+}
 export async function analyze(
     input: ReturnType<typeof prepare>,
     complete: Complete,
@@ -49,21 +85,7 @@ export async function analyze(
 ) {
     const { chunks, rules, coverage } = input;
     if (!chunks.length) throw new Error("empty_review");
-    let type: string = "generic";
-    try {
-        type = classification.parse(
-            await complete({
-                operation: "classify",
-                input: JSON.stringify(chunks).slice(0, 8000),
-                system:
-                    instructions +
-                    ' Classify the change as {"type":"feature"|"bug fix"|"refactor"|"mixed"}.',
-                maxTokens: 64,
-            }),
-        ).type;
-    } catch {
-        /* Classification is optional. */
-    }
+    const type = await classify(chunks, complete);
     const system = [
         version,
         instructions,

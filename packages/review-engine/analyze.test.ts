@@ -96,3 +96,18 @@ test("missing files prevent a score even with zero issues", async () => {
     );
     expect(result).toMatchObject({ score: null, partial: true });
 });
+
+test("classification retries malformed data once with valid bounded JSON", async () => {
+    let calls = 0;
+    const result = await analyze(
+        { ...input, chunks: Array(150).fill(input.chunks[0]) },
+        async (prompt) => {
+            if (prompt.operation !== "classify") return { summary: "Fine", findings: [] };
+            expect(JSON.parse(prompt.input).length).toBeGreaterThan(0);
+            expect(Buffer.byteLength(prompt.input)).toBeLessThanOrEqual(8000);
+            return ++calls === 1 ? { type: "other" } : { type: "refactor" };
+        },
+    );
+    expect(calls).toBe(2);
+    expect(result.type).toBe("refactor");
+});
