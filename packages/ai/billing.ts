@@ -98,7 +98,7 @@ export class Billing {
             [run, this.user],
         );
     }
-    async start(run: string) {
+    async start(run: string, beforeAttempt?: () => Promise<void>) {
         const {
             rows: [saved],
         } = await this.storage.pool.query<{
@@ -129,23 +129,28 @@ export class Billing {
             config = { key, provider: "anthropic", model: "claude-haiku-4-5" };
             await this.reserve(run);
         }
-        return completion(config, async (usage, op, model) => {
-            await this.storage.pool.query(
-                'INSERT INTO "ModelCall" (id,"runId","userId",provider,model,operation,input,output,cost,status,latency) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-                [
-                    randomUUID(),
-                    run,
-                    this.user,
-                    config.provider,
-                    model,
-                    op,
-                    usage.input,
-                    usage.output,
-                    usage.cost,
-                    usage.status,
-                    usage.latency,
-                ],
-            );
-        });
+        return completion(
+            config,
+            async (usage, op, model) => {
+                await this.storage.pool.query(
+                    'INSERT INTO "ModelCall" (id,"runId","userId",provider,model,operation,input,output,cost,status,latency) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+                    [
+                        randomUUID(),
+                        run,
+                        this.user,
+                        config.provider,
+                        model,
+                        op,
+                        usage.input,
+                        usage.output,
+                        usage.cost,
+                        usage.status,
+                        usage.latency,
+                    ],
+                );
+            },
+            fetch,
+            beforeAttempt,
+        );
     }
 }

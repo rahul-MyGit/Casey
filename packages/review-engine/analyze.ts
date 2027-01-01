@@ -74,6 +74,7 @@ async function classify(chunks: Chunk[], complete: Complete) {
             );
             if (result.success) return result.data.type;
         } catch (error) {
+            if (error instanceof ProviderError && error.code === "review_inactive") throw error;
             if (!(error instanceof ProviderError && error.code === "invalid_response")) break;
         }
     }

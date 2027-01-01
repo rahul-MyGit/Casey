@@ -91,6 +91,7 @@ export function completion(
     config: Credential,
     record: (usage: Usage, op: Prompt["operation"], model: string) => Promise<void>,
     http: Http = fetch,
+    beforeAttempt?: () => Promise<void>,
 ): Complete {
     return async (prompt) => {
         const user = { role: "user", content: prompt.input };
@@ -108,6 +109,7 @@ export function completion(
                   response_format: { type: "json_object" },
               };
         for (let attempt = 0; attempt < 3; attempt++) {
+            await beforeAttempt?.();
             const start = Date.now();
             const usage: Usage = { input: 0, output: 0, latency: 0, status: "ok", cost: null };
             let retry = false;

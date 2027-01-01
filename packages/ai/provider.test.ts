@@ -71,3 +71,19 @@ test("complex requests meter the selected model while classification uses the de
     expect(models).toEqual(["claude-haiku-4-5", "claude-haiku-4-5", "strong", "strong"]);
     expect(sent).toEqual(models);
 });
+test("stop before retrying if review access changes", async () => {
+    let requests = 0;
+    const complete = completion(
+        { provider: "anthropic", model: "test", key: "secret-for-test-only" },
+        async () => {},
+        async () => {
+            requests++;
+            return new Response("busy", { status: 429 });
+        },
+        async () => {
+            if (requests) throw Error("review_inactive");
+        },
+    );
+    await expect(complete(prompt)).rejects.toThrow("review_inactive");
+    expect(requests).toBe(1);
+});
