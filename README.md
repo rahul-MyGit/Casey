@@ -37,6 +37,8 @@ Open [Casey](http://localhost:3000) or check [service status](http://localhost:3
 4. Set the GitHub variables in your local `.env` using [the example file](.env.example). Generate `CASEY_KEY_SECRET` once with `openssl rand -base64 32`. Restart the app.
 5. Sign in, install Casey on a test repository and refresh access. In **Settings**, add an Anthropic or OpenRouter key. As a repository admin, enable automatic reviews and open a pull request.
 
-Casey sends changed code and repository rules to the selected provider. Enable reviews only where you have permission to share that code.
+Casey sends diffs, nearby source from eligible changed files and repository rules to the selected provider. Large reviews use multiple requests. A separate call checks candidate findings. Incomplete reviews show no score. Enable reviews only where you have permission to share that code.
 
 </details>
+
+Run `bun run baseline` for an offline regression check. For a paid evaluation on synthetic changes, set `CASEY_EVAL_API_KEY` and run `bun run baseline --live`. The default is Anthropic Haiku 4.5. Override with `CASEY_EVAL_PROVIDER` and `CASEY_EVAL_MODEL`. Live results use line and keyword matching.
