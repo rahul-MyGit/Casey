@@ -46,7 +46,7 @@ export class DashboardService {
             [...scope, run ?? null, number ?? null, (page - 1) * 20],
         );
         const metrics = await db.query(
-            `SELECT count(*)::int AS total,count(distinct number)::int AS pulls,round(avg((analysis::json->>'score')::int))::int AS score` +
+            `SELECT count(*)::int AS total,count(distinct number)::int AS pulls,round(avg((analysis::json->>'score')::int) FILTER (WHERE (analysis::json->>'partial')::boolean IS NOT TRUE))::int AS score` +
                 from,
             scope,
         );

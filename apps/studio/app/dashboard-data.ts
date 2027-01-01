@@ -21,7 +21,14 @@ const review = z.object({
     reason: text.nullable(),
     head: text,
     receivedAt: text,
-    analysis: z.object({ summary: text, score: count, findings: finding.array() }).nullable(),
+    analysis: z
+        .object({
+            summary: text,
+            score: count.nullable(),
+            partial: flag.optional(),
+            findings: finding.array(),
+        })
+        .nullable(),
     coverage: z
         .object({
             total: count,

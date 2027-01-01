@@ -116,10 +116,21 @@ export async function analyze(
         rejected += invalid;
     }
     const findings = [...unique.values()];
-    const score = Math.max(
-        0,
-        findings.reduce((value, row) => value - { high: 10, medium: 5, low: 2 }[row.severity], 100),
+    const partial = Boolean(
+        rejected ||
+            coverage.skipped.length ||
+            coverage.warning ||
+            coverage.reviewable < coverage.total,
     );
+    const score = partial
+        ? null
+        : Math.max(
+              0,
+              findings.reduce(
+                  (value, row) => value - { high: 10, medium: 5, low: 2 }[row.severity],
+                  100,
+              ),
+          );
     return {
         version,
         inputHash: digest.digest("hex"),
@@ -127,6 +138,6 @@ export async function analyze(
         score,
         summary: [...new Set(summaries)].join("\n").slice(0, 3200),
         findings,
-        partial: Boolean(rejected || coverage.skipped.length || coverage.warning),
+        partial,
     };
 }

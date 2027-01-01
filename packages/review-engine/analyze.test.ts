@@ -45,7 +45,7 @@ test("anchored defect, duplicates, weak claims and invented locations", async ()
             ],
         };
     });
-    expect(result).toMatchObject({ type: "feature", score: 90, partial: true });
+    expect(result).toMatchObject({ type: "feature", score: null, partial: true });
     expect(result.findings).toHaveLength(1);
 });
 test("clean fixture survives classification failure", async () => {
@@ -69,19 +69,30 @@ test("every eligible chunk reaches exactly one review request", async () => {
         lines: [{ kind: "+", text: "x".repeat(4000), old: null, line: 1 }],
     }));
     const paths: string[] = [];
-    const result = await analyze({ ...input, chunks }, async (prompt) => {
-        if (prompt.operation === "classify") return { type: "mixed" };
-        const group = JSON.parse(prompt.input).chunks as typeof chunks;
-        expect(group.length).toBeLessThanOrEqual(20);
-        expect(Buffer.byteLength(JSON.stringify(group))).toBeLessThanOrEqual(60000);
-        paths.push(...group.map((c) => c.path));
-        return {
-            summary: "Reviewed",
-            findings: group.some((c) => c.path === "44.ts")
-                ? [{ ...issue, path: "44.ts", line: 1 }]
-                : [],
-        };
-    });
+    const result = await analyze(
+        { ...input, chunks, coverage: { ...input.coverage, total: 45, reviewable: 45 } },
+        async (prompt) => {
+            if (prompt.operation === "classify") return { type: "mixed" };
+            const group = JSON.parse(prompt.input).chunks as typeof chunks;
+            expect(group.length).toBeLessThanOrEqual(20);
+            expect(Buffer.byteLength(JSON.stringify(group))).toBeLessThanOrEqual(60000);
+            paths.push(...group.map((c) => c.path));
+            return {
+                summary: "Reviewed",
+                findings: group.some((c) => c.path === "44.ts")
+                    ? [{ ...issue, path: "44.ts", line: 1 }]
+                    : [],
+            };
+        },
+    );
     expect(paths).toEqual(chunks.map((c) => c.path));
     expect(result.findings[0]?.path).toBe("44.ts");
+});
+
+test("missing files prevent a score even with zero issues", async () => {
+    const result = await analyze(
+        { ...input, coverage: { ...input.coverage, total: 2 } },
+        async () => ({ summary: "No issues", findings: [] }),
+    );
+    expect(result).toMatchObject({ score: null, partial: true });
 });

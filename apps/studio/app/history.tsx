@@ -61,7 +61,13 @@ export function History({
                                     <h3>{title || `Pull request #${number}`}</h3>
                                 </div>
                                 <em data-up={status === "published"}>{status}</em>
-                                <b>{analysis ? `${analysis.score}/100` : "—"}</b>
+                                <b>
+                                    {analysis?.partial
+                                        ? "Score withheld"
+                                        : analysis?.score != null
+                                          ? `${analysis.score}/100`
+                                          : "—"}
+                                </b>
                             </div>
                             {reason && status !== "published" && (
                                 <small>{reason.replaceAll("_", " ")}</small>

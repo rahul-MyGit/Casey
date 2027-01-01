@@ -26,10 +26,12 @@ export function summary(report: Report, link: string, fallback: Finding[], gif?:
     );
     return [
         marker,
-        `## Casey · ${a.score}/100${a.partial ? " · Incomplete coverage" : ""}`,
+        a.partial || a.score === null
+            ? "## Casey · Incomplete review · Score withheld"
+            : `## Casey · ${a.score}/100`,
         counts.join(" · "),
         safe(a.summary),
-        `${c.reviewable} of ${c.total} files reviewed · ${c.skipped.length} omissions`,
+        `${c.reviewable} of ${c.total} files included · ${c.skipped.length} omissions`,
         c.warning,
         ...fallback.map(
             (x) =>
